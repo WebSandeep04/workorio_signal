@@ -518,22 +518,24 @@ async function handleMessage(accountId, sock, msg) {
     sendWebhookIfConfigured("flagged", savedMsg, { source: "auto" }); // fire-and-forget, errors logged inside
   }
 
-  // Send all messages directly to MySQL
-  try {
-    fs.appendFileSync('debug.txt', JSON.stringify({ 
-      time: new Date().toISOString(),
-      remoteJid, 
-      senderJid,
-      senderPhone,
-      resolvedSenderPhone: savedMsg.sender_phone, 
-      isGroup 
-    }) + '\n');
-  } catch(e) {}
-  saveMessageToMySQL({
-    sender: savedMsg.sender,
-    sender_phone: savedMsg.sender_phone,
-    chat: savedMsg.chat_name,
-    text: savedMsg.message_text,
-    timestamp: savedMsg.created_at,
-  });
+  // Send to MySQL only if there's actual text (skip bare media files)
+  if (messageText) {
+    try {
+      fs.appendFileSync('debug.txt', JSON.stringify({ 
+        time: new Date().toISOString(),
+        remoteJid, 
+        senderJid,
+        senderPhone,
+        resolvedSenderPhone: savedMsg.sender_phone, 
+        isGroup 
+      }) + '\n');
+    } catch(e) {}
+    saveMessageToMySQL({
+      sender: savedMsg.sender,
+      sender_phone: savedMsg.sender_phone,
+      chat: savedMsg.chat_name,
+      text: savedMsg.message_text,
+      timestamp: savedMsg.created_at,
+    });
+  }
 }
