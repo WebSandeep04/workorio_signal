@@ -1,0 +1,28 @@
+{
+  "name": "workorio-signal",
+  "version": "1.0.0",
+  "description": "Workorio Signal — scans WhatsApp groups/chats and shows messages live in a local dashboard. No AI, no API key, no cost.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "archiver": "^7.0.1",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.5.1",
+    "express-session": "^1.18.0",
+    "helmet": "^7.2.0",
+    "multer": "^2.0.0",
+    "mysql2": "^3.24.4",
+    "nodemailer": "^9.0.0",
+    "pino": "^9.4.0",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "unzipper": "^0.12.3"
+  },
+  "overrides": {
+    "qs": "^6.16.0"
+  }
+}

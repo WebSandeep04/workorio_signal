@@ -1,0 +1,3391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workorio Signal</title>
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" href="/icon-192.png" />
+<link rel="apple-touch-icon" href="/icon-192.png" />
+<meta name="theme-color" content="#146C42" />
+<style>
+  :root {
+    --ink: #12211B; --paper: #F7F5F0; --panel: #FFFFFF;
+    --text: #182620; --muted: #6B756E; --muted-2: #8B948D;
+    --border: #E6E2D8; --border-strong: #D6D1C3;
+    --accent: #146C42; --accent-hover: #0F5934; --accent-soft: #E6F1EA; --accent-ink: #0B4429;
+    --danger: #A6403A; --danger-soft: #F8EAE8; --danger-ink: #7A2E29;
+    --warn: #9C6C1B; --warn-soft: #F7EEDC; --warn-ink: #6E4C10;
+    --info: #3D6690; --info-soft: #E9F0F7; --info-ink: #2C4A67;
+    --pro: #6350A8; --pro-soft: #EFECF9; --pro-ink: #493A82;
+    --rail: #0F1B15; --rail-hover: #1A2A22; --rail-text: #C7D3CB; --rail-border: #223229;
+    --radius: 10px; --radius-lg: 14px; --radius-pill: 999px;
+    --shadow-card: 0 1px 2px rgba(18,33,27,0.04);
+    --shadow-raised: 0 6px 20px rgba(18,33,27,0.10);
+    --shadow-modal: 0 24px 64px rgba(15,27,21,0.35);
+    --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--paper); color: var(--text); margin: 0; height: 100vh; overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; }
+  #app { height: 100vh; display: flex; }
+
+  /* ---------- Layout shell ---------- */
+  .shell { display: flex; height: 100vh; width: 100%; }
+
+  .accounts-rail {
+    width: 84px; background: var(--rail); flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; padding: 18px 0; gap: 8px; overflow-y: auto; border-right: 1px solid var(--rail-border);
+  }
+  .accounts-rail .brand { font-size: 20px; margin-bottom: 10px; opacity: 0.95; }
+  .acc-tab {
+    width: 54px; height: 54px; border-radius: 13px; background: transparent; color: var(--rail-text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 10px; gap: 3px; position: relative;
+    transition: background 0.18s var(--ease), transform 0.15s var(--ease);
+    padding: 4px; text-align: center; flex-shrink: 0;
+    border: 1px solid transparent;
+  }
+  .acc-tab:hover { background: var(--rail-hover); transform: translateY(-1px); }
+  .acc-tab.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; border-color: var(--accent); }
+  .acc-tab .num { font-size: 9.5px; line-height: 1.15; word-break: break-word; max-width: 68px; letter-spacing: 0.01em; }
+  .acc-tab .dot { width: 7px; height: 7px; border-radius: 50%; position: absolute; top: 6px; right: 6px; box-shadow: 0 0 0 2px var(--rail); }
+  .acc-tab.active .dot { box-shadow: 0 0 0 2px var(--accent-soft); }
+  .acc-tab .del-x {
+    position: absolute; top: -4px; left: -4px; width: 17px; height: 17px; border-radius: 50%;
+    background: var(--danger); color: white; font-size: 10.5px; line-height: 17px; text-align: center;
+    display: none; cursor: pointer; font-weight: 600;
+  }
+  .acc-tab:hover .del-x { display: block; }
+  .count-badge {
+    position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px;
+    border-radius: 999px; background: var(--danger); color: white; font-size: 10px; font-weight: 700;
+    align-items: center; justify-content: center; line-height: 1; box-shadow: 0 0 0 2px var(--rail);
+  }
+  .dot.connected { background: #2FAE6C; }
+  .dot.connecting, .dot.qr { background: var(--warn); }
+  .dot.disconnected, .dot.logged_out { background: var(--danger); }
+  .rail-divider { width: 32px; height: 1px; background: var(--rail-border); margin: 5px 0; flex-shrink: 0; }
+  .add-acc-btn {
+    width: 54px; height: 54px; border-radius: 13px; border: 1px dashed #33443A; color: #7C8B81;
+    background: transparent; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: border-color 0.18s var(--ease), color 0.18s var(--ease);
+  }
+  .add-acc-btn:hover { border-color: #2FAE6C; color: #2FAE6C; border-style: solid; }
+  .signout-btn {
+    width: 54px; height: 30px; border-radius: 8px; border: none; background: transparent;
+    color: #6E7C73; font-size: 14px; cursor: pointer; margin-top: auto; flex-shrink: 0;
+    transition: color 0.15s var(--ease);
+  }
+  .signout-btn:hover { color: var(--danger); }
+
+  /* ---------- Mobile-only navigation (hidden on desktop) ---------- */
+  .mobile-back-btn { display: none; }
+  .bottom-nav { display: none; }
+  .account-switcher-strip { display: none; }
+
+  .sidebar { width: 292px; border-right: 1px solid var(--border); background: var(--panel); overflow-y: auto; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
+  .sidebar-header { padding: 18px 18px 14px; border-bottom: 1px solid var(--border); }
+  .sidebar-header .title-row { display: flex; align-items: center; gap: 6px; }
+  .sidebar-header h2 { font-size: 15px; margin: 0; font-weight: 500; letter-spacing: -0.005em; }
+  .sidebar-header .rename-btn { background: none; border: none; color: var(--muted-2); cursor: pointer; font-size: 12px; padding: 2px; opacity: 0.7; transition: opacity 0.15s; }
+  .sidebar-header .rename-btn:hover { opacity: 1; color: var(--accent); }
+  .sidebar-header .sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .chat-list { flex: 1; overflow-y: auto; padding: 6px 0; min-height: 0; }
+  .chat-item { padding: 10px 18px; cursor: pointer; font-size: 13px; border-radius: 8px; margin: 1px 8px; transition: background 0.15s var(--ease); }
+  .chat-item:hover { background: var(--paper); }
+  .chat-item.active { background: var(--accent-soft); }
+  .chat-item.active .name { color: var(--accent-ink); }
+  .chat-item .name { font-weight: 500; }
+  .chat-item .count { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .header { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--panel); font-weight: 500; font-size: 14.5px; display: flex; justify-content: space-between; align-items: center; letter-spacing: -0.005em; }
+  .messages { flex: 1; overflow-y: auto; padding: 20px 26px; display: flex; flex-direction: column; gap: 10px; background: #F1EEE6; min-height: 0; }
+  .msg { max-width: 66%; background: var(--panel); border-radius: var(--radius); padding: 9px 13px; align-self: flex-start; box-shadow: var(--shadow-card); }
+  .msg .sender { font-weight: 600; font-size: 12px; color: var(--accent); margin-bottom: 2px; }
+  .msg .text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+  .msg .time { font-size: 10px; color: var(--muted-2); margin-top: 4px; text-align: right; }
+  .msg-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; gap: 8px; }
+  .msg-footer .time { margin-top: 0; }
+  .msg-flag-btn { font-size: 10.5px; padding: 3px 9px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--panel); color: var(--muted); cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: all 0.15s var(--ease); }
+  .msg-flag-btn:hover { background: var(--warn-soft); border-color: var(--warn); color: var(--warn-ink); }
+  .msg-flagged { font-size: 10.5px; padding: 3px 9px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-ink); white-space: nowrap; flex-shrink: 0; font-weight: 500; }
+  .empty { color: var(--muted); padding: 60px 20px; text-align: center; margin: auto; font-size: 13px; }
+
+  .logout-row { padding: 14px 18px; border-top: 1px solid var(--border); }
+  .logout-btn { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--danger-soft); background: var(--danger-soft); color: var(--danger-ink); font-size: 12.5px; cursor: pointer; font-weight: 500; transition: all 0.15s var(--ease); }
+  .logout-btn:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+
+  /* ---------- Generic list-panel views (Tasks / Mentions / Tags / Analytics / Settings) ---------- */
+  .tasks-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .tasks-header { padding: 18px 24px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  .tasks-header h2 { font-size: 16px; margin: 0 0 4px; font-weight: 500; letter-spacing: -0.01em; }
+  .tasks-header .sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.55; max-width: 62ch; }
+  .task-filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .task-filters button { padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--panel); font-size: 12px; cursor: pointer; color: var(--muted); transition: all 0.15s var(--ease); }
+  .task-filters button:hover { border-color: var(--border-strong); color: var(--text); }
+  .task-filters button.active { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 500; }
+  .filter-divider { width: 1px; height: 20px; background: var(--border); margin: 0 4px; flex-shrink: 0; }
+  .export-btn { margin-left: auto; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--panel); font-size: 12px; cursor: pointer; color: var(--muted); transition: all 0.15s var(--ease); }
+  .export-btn:hover { border-color: var(--border-strong); color: var(--text); }
+  .filter-actions-group { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .view-toggle { display: flex; gap: 2px; background: var(--paper); border: 1px solid var(--border); border-radius: 8px; padding: 2px; flex-shrink: 0; }
+  .view-toggle button { width: 28px; height: 26px; padding: 0; border: none; background: transparent; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 13px; display: flex; align-items: center; justify-content: center; transition: all 0.15s var(--ease); }
+  .view-toggle button:hover { color: var(--text); }
+  .view-toggle button.active { background: var(--panel); color: var(--text); box-shadow: var(--shadow-card); }
+  .tasks-list.grid-view { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; align-content: start; }
+  .tasks-list.grid-view .task-card { height: 100%; display: flex; flex-direction: column; }
+  .tasks-list.grid-view .task-actions { margin-top: auto; padding-top: 4px; }
+  .tasks-list { flex: 1; overflow-y: auto; padding: 18px 24px; display: flex; flex-direction: column; gap: 10px; background: var(--paper); min-height: 0; }
+  .task-card { background: var(--panel); border-radius: var(--radius); padding: 14px 17px; border: 1px solid var(--border); transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+  .task-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-card); }
+  .task-card .task-text { font-size: 14px; font-weight: 500; margin-bottom: 7px; line-height: 1.45; }
+  .task-card .task-meta { font-size: 11.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 9px; }
+  .tag { background: var(--paper); color: var(--muted); padding: 3px 9px; border-radius: var(--radius-pill); font-size: 10.5px; border: 1px solid var(--border); }
+  .tag.due { background: var(--warn-soft); color: var(--warn-ink); border-color: transparent; }
+  .tag.stale { background: var(--danger-soft); color: var(--danger-ink); font-weight: 600; border-color: transparent; }
+  .tag.score-confirmed { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+  .tag.score-possible { background: var(--warn-soft); color: var(--warn-ink); border-color: transparent; }
+  .why-flagged { margin-top: 8px; }
+  .why-toggle { background: none; border: none; color: var(--muted); font-size: 11.5px; cursor: pointer; padding: 2px 0; text-decoration: underline; }
+  .why-toggle:hover { color: var(--text); }
+  .why-body { display: none; margin-top: 6px; padding: 10px 12px; background: var(--paper); border-radius: 8px; border: 1px solid var(--border); }
+  .why-body.open { display: block; }
+  .why-row { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; }
+  .why-check { width: 16px; flex-shrink: 0; text-align: center; font-weight: 700; }
+  .why-check.why-pos { color: var(--accent); }
+  .why-check.why-neg { color: var(--danger); }
+  .why-label { flex: 1; color: var(--text); }
+  .why-pts { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .why-pts.why-pos { color: var(--accent-ink); }
+  .why-pts.why-neg { color: var(--danger-ink); }
+  .why-total { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--text); }
+  .dup-warning { background: var(--warn-soft); color: var(--warn-ink); border-radius: 8px; padding: 8px 12px; font-size: 12px; margin-top: 6px; line-height: 1.5; }
+  .ai-badge { background: #EDE7FB; color: #5B3FA6; border-color: transparent; }
+  .ai-feedback-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+  .ai-feedback-label { font-size: 11px; color: var(--muted); margin-right: 2px; }
+  .ai-feedback-btn { background: transparent; border: 1px solid var(--border); border-radius: 6px; padding: 2px 7px; font-size: 13px; cursor: pointer; line-height: 1.4; }
+  .ai-feedback-btn:hover { background: var(--paper); }
+  .ai-feedback-btn.active-up { background: var(--bg-success, #E6F4EA); border-color: var(--text-success, #1E7E34); }
+  .ai-feedback-btn.active-down { background: var(--warn-soft); border-color: var(--warn-ink); }
+  .ai-feedback-reason { font-size: 11px; color: var(--muted); font-style: italic; margin-left: 2px; }
+  .show-original { margin-top: 4px; }
+  .show-original a { font-size: 11px; color: var(--muted); text-decoration: underline; }
+  .original-text { font-size: 12px; color: var(--muted); background: var(--paper); border-radius: 6px; padding: 8px 10px; margin-top: 4px; font-style: italic; }
+  .dup-warning button { font-size: 11px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--warn-ink); background: transparent; color: var(--warn-ink); cursor: pointer; margin-top: 6px; margin-right: 6px; font-weight: 500; }
+  .dup-warning button:hover { background: var(--warn-ink); color: #fff; }
+  .task-card.stale { border-left: 3px solid var(--danger); border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+  .task-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .task-actions button { font-size: 12px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; font-weight: 500; transition: all 0.15s var(--ease); }
+  .task-actions .done-btn { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
+  .task-actions .done-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .task-actions .dismiss-btn { color: var(--muted); }
+  .task-actions .dismiss-btn:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger-ink); }
+  .task-actions .reopen-btn { color: var(--info-ink); border-color: var(--info-soft); background: var(--info-soft); }
+  .task-actions .reopen-btn:hover { background: var(--info); border-color: var(--info); color: #fff; }
+  .task-actions .assign-btn { color: var(--pro-ink); }
+  .task-actions .assign-btn:hover { background: var(--pro-soft); border-color: var(--pro); color: var(--pro-ink); }
+  .staff-pick-row { padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; cursor: pointer; font-size: 13px; transition: all 0.15s var(--ease); }
+  .staff-pick-row:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+  /* ---------- Settings ---------- */
+  .settings-section h3 { font-size: 13.5px; margin: 0 0 8px; font-weight: 500; }
+  .settings-section p { font-size: 12px; color: var(--muted); margin: 0 0 12px; line-height: 1.6; max-width: 60ch; }
+  .tag-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--paper); color: var(--text); border: 1px solid var(--border); padding: 4px 11px; border-radius: var(--radius-pill); font-size: 12px; margin: 0 6px 6px 0; }
+  .tag-chip .del { cursor: pointer; color: var(--danger); font-weight: 700; opacity: 0.7; }
+  .tag-chip .del:hover { opacity: 1; }
+  .small-btn { padding: 8px 15px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; font-size: 12.5px; font-weight: 500; color: var(--text); transition: all 0.15s var(--ease); }
+  .small-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+  /* ---------- Analytics ---------- */
+  .stat-cards { display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 18px; min-width: 118px; }
+  .stat-num { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; font-size: 12.5px; }
+  .bar-label { width: 140px; flex-shrink: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; background: var(--border); border-radius: 5px; height: 8px; overflow: hidden; }
+  .bar-fill { background: var(--accent); height: 100%; border-radius: 5px; }
+  .bar-count { width: 34px; text-align: right; color: var(--muted); font-size: 11.5px; flex-shrink: 0; }
+  .section-title { font-size: 12px; margin: 20px 0 9px; color: var(--muted); font-weight: 600; text-transform: none; }
+
+  /* ---------- Connect / QR modal ---------- */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(15,27,21,0.55); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; z-index: 50; animation: fadeIn 0.15s var(--ease); }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal { background: var(--panel); border-radius: var(--radius-lg); padding: 30px 34px; width: 380px; text-align: center; box-shadow: var(--shadow-modal); animation: modalIn 0.2s var(--ease); }
+  @keyframes modalIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .modal h2 { font-size: 17px; margin: 0 0 6px; font-weight: 500; }
+  .modal p { color: var(--muted); font-size: 13px; margin: 0 0 18px; line-height: 1.6; }
+  .modal img { width: 236px; height: 236px; border: 8px solid #fff; border-radius: var(--radius); box-shadow: var(--shadow-raised); }
+  .modal .close-btn { margin-top: 18px; background: none; border: none; color: var(--muted); font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+  .status-pill { display: inline-block; font-size: 12px; padding: 5px 13px; border-radius: var(--radius-pill); background: var(--paper); color: var(--muted); margin-top: 10px; }
+  .spinner { width: 28px; height: 28px; border: 2.5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 14px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Empty-state (no accounts yet) ---------- */
+  .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px; }
+  .welcome h1 { font-size: 21px; margin: 0; font-weight: 500; letter-spacing: -0.01em; }
+  .welcome p { color: var(--muted); font-size: 13.5px; max-width: 340px; margin: 0; line-height: 1.6; }
+  .welcome button { padding: 11px 22px; border-radius: 9px; border: none; background: var(--accent); color: #fff; font-weight: 500; font-size: 13.5px; cursor: pointer; transition: all 0.15s var(--ease); box-shadow: var(--shadow-card); }
+  .welcome button:hover { background: var(--accent-hover); transform: translateY(-1px); box-shadow: var(--shadow-raised); }
+
+  /* =====================================================================
+     Mobile layout — phones (and small tablets in portrait). Everything
+     above this point is untouched at wider widths; this block is the
+     only thing that changes behavior on a phone screen.
+     ===================================================================== */
+  @media (max-width: 768px) {
+    #app { height: calc(var(--real-vh, 1vh) * 100); }
+    .shell { flex-direction: column; height: calc(var(--real-vh, 1vh) * 100); padding-bottom: 62px; box-sizing: border-box; }
+
+    /* The icon rail is a desktop pattern (narrow column of many icons) —
+       doesn't translate to a phone screen. Replaced by the bottom tab bar. */
+    .accounts-rail { display: none; }
+
+    .bottom-nav {
+      display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      background: var(--rail); border-top: 1px solid var(--rail-border);
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+      justify-content: space-around; align-items: stretch;
+    }
+    .bottom-nav-item {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; padding: 6px 2px; border-radius: 10px; color: var(--rail-text); font-size: 10.5px;
+      position: relative; cursor: pointer; transition: background 0.15s var(--ease);
+    }
+    .bottom-nav-item.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+    .bottom-nav-item .count-badge { top: 0px; right: 14px; }
+
+    /* Account/number picker becomes a horizontal scroll strip instead of
+       living in the (now hidden) rail — it's a filter on Chats/Tasks, not
+       a primary destination, so it doesn't belong in the bottom tab bar. */
+    .account-switcher-strip {
+      display: flex; gap: 8px; padding: 10px 14px; overflow-x: auto; flex-shrink: 0;
+      background: var(--panel); border-bottom: 1px solid var(--border); -webkit-overflow-scrolling: touch;
+    }
+    .acc-chip {
+      flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 7px 14px;
+      border-radius: var(--radius-pill); border: 1px solid var(--border); font-size: 12.5px;
+      white-space: nowrap; cursor: pointer; color: var(--muted);
+    }
+    .acc-chip.active { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 500; }
+    .acc-chip .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .acc-chip-add { border-style: dashed; }
+
+    /* Chats view becomes drill-down: show the list OR the open chat, never
+       both side by side — there's no room for that on a phone. Doesn't
+       apply to the zero-accounts welcome state (also a .main, but there's
+       no .sidebar to drill down FROM in that case — hiding it there left
+       the whole screen blank with no way to even add a number). */
+    .sidebar, .main { width: 100%; flex: 1; min-height: 0; }
+    .shell:not(.mobile-detail-open) .main:not(.welcome-state) { display: none; }
+    .shell.mobile-detail-open .sidebar,
+    .shell.mobile-detail-open .account-switcher-strip { display: none; }
+    .mobile-back-btn {
+      display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+      border-radius: 8px; border: none; background: transparent; font-size: 18px; cursor: pointer;
+      color: var(--text); margin-right: 4px; flex-shrink: 0;
+    }
+    .mobile-back-btn:hover { background: var(--paper); }
+
+    /* Panels (Tasks/Settings/Stats) just need breathing room adjustments,
+       not a structural rework — they already reflow reasonably. */
+    .tasks-header, .settings-panel-body, .header { padding-left: 16px; padding-right: 16px; }
+    .tasks-list, .messages { padding-left: 16px; padding-right: 16px; }
+    .task-filters { gap: 6px; }
+    .task-filters button, .export-btn { font-size: 11.5px; padding: 6px 11px; }
+
+    /* The "push right with margin-left:auto" trick that positions
+       Export CSV/Re-scan history at the far end of the filter row only
+       makes sense on a WIDE, single-line row (desktop). Once the row
+       wraps to its own line on a narrow phone screen, that same auto
+       margin leaves this group oddly indented instead of aligned with
+       anything — neither flush left like the filter chips above it, nor
+       cleanly right-aligned either. Left-align it the same as everything
+       else once wrapped, which reads as intentional instead of adrift. */
+    .filter-actions-group { margin-left: 0; width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+
+    /* Modals: fixed pixel widths (built for desktop) would overflow a
+       narrow phone screen — cap them to a share of the viewport instead. */
+    .modal { width: min(92vw, 380px) !important; padding: 24px 20px; }
+    .modal img { width: min(80vw, 236px); height: min(80vw, 236px); }
+  }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+
+<script>
+// iOS calculates 100vh/100dvh inconsistently between a regular Safari tab
+// and an installed PWA's standalone mode (no address bar, but a status
+// bar and home-indicator area measured differently) — a known platform
+// quirk, not something CSS viewport units alone reliably work around.
+// Computing the real, current pixel height directly via JS sidesteps it
+// completely; the mobile layout's height rules read this instead of a
+// raw vh/dvh unit. Runs immediately, and again on any resize/rotation.
+function setRealViewportHeight() {
+  document.documentElement.style.setProperty("--real-vh", `${window.innerHeight * 0.01}px`);
+}
+setRealViewportHeight();
+window.addEventListener("resize", setRealViewportHeight);
+window.addEventListener("orientationchange", setRealViewportHeight);
+
+let accountsData = [];
+let activeAccountId = null; // null = "All numbers"
+let currentChat = null;
+let mobileChatDetailOpen = false; // mobile only: true = viewing a chat's messages full-screen, false = viewing the chat list
+let pendingAccountId = null; // account currently being linked (modal open for this id)
+let pendingSince = null; // timestamp of when linking started, to detect a stuck QR request
+let currentView = "chats"; // "chats" | "tasks" | "mentions" | "tags" | "analytics" | "settings"
+let taskFilter = "open"; // "open" | "possible" | "mention" | "tag" | "done" | "dismissed" | "all"
+let lastCounts = { openTasks: 0, dueToday: 0, dueTomorrow: 0, possible: 0, mentions: 0, tags: 0, aiTouched: 0 }; // most recent /api/counts result, used to label the filter buttons
+let currentAiExtraPassIds = []; // set whenever the AI schedule section renders — lets saveAiSchedule() know each row's stable id/label without making them editable fields themselves
+let settingsShowingStaffPage = false; // drill-down sub-page state, reached through Settings — see loadSettingsView()
+let settingsShowingClientsPage = false; // same pattern, for the Client Directory
+let settingsActiveCategory = null; // null = the short category menu; otherwise one of "detection" | "ai" | "directories" | "integrations" | "digest" | "data"
+let aiLogsShowingFeedbackPage = false; // same pattern again, for the AI feedback drill-down
+let aiFeedbackFilter = "down"; // "up" | "down" | "all" — which ratings the feedback sub-page is currently showing
+let justGeneratedApiKey = null; // holds the full API key only immediately after generation, in this browser session — cleared once acknowledged, since it's never sent back to the browser again after this
+let justGeneratedWebhookSecret = null; // same pattern, for the webhook signing secret
+let currentAiExtraPassLabels = [];
+let taskViewMode = "list"; // "list" | "grid"
+let settingsData = { watchNames: [], customTags: [], webhookUrl: "" };
+let staffData = [];
+let clientsData = [];
+
+let redirectingToLogin = false; // guards against multiple polling calls all hitting 401 around the same moment and each trying to redirect
+
+async function fetchJSON(url, opts) {
+  const res = await fetch(url, opts);
+  if (res.status === 401 && !redirectingToLogin) {
+    // The ONLY thing this app ever sends a 401 for is "not logged in" —
+    // so this is always a session-expiry case, never some other kind of
+    // auth failure that would need different handling. Redirecting
+    // immediately, rather than letting each individual caller's own
+    // try/catch quietly swallow this, is the actual fix: previously, a
+    // poll hitting this silently left stale data on screen (no tasks, no
+    // WhatsApp status) until some unrelated click happened to surface
+    // the real problem.
+    redirectingToLogin = true;
+    window.location.href = "/login.html";
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.json();
+}
+
+async function refreshSettingsData() {
+  try {
+    settingsData = await fetchJSON("/api/settings");
+  } catch {
+    /* keep previous value */
+  }
+}
+
+let lastAccountsSnapshot = null; // used to detect whether anything about the accounts actually changed
+
+async function pollAccounts() {
+  try {
+    accountsData = await fetchJSON("/api/accounts");
+  } catch {
+    accountsData = [];
+  }
+
+  const snapshot = JSON.stringify(accountsData);
+  const changed = snapshot !== lastAccountsSnapshot;
+  if (changed) lastAccountsSnapshot = snapshot;
+
+  if (changed) {
+    // Something real changed (a number connected, status changed, etc.) —
+    // rebuild the shell to reflect it.
+    render();
+  } else if (pendingAccountId) {
+    // Nothing about the accounts changed, but a QR link is still in
+    // progress — check independently whether the wait has crossed the
+    // timeout threshold (a wall-clock condition, not a data-change one),
+    // without tearing down and rebuilding the rest of the app to do it.
+    const acc = accountsData.find((a) => a.id === pendingAccountId);
+    if (acc) renderQrModal(acc);
+  }
+}
+
+function render() {
+  renderShell();
+
+  if (pendingAccountId) {
+    const acc = accountsData.find((a) => a.id === pendingAccountId);
+    if (acc) {
+      if (acc.status === "connected") {
+        pendingAccountId = null;
+        pendingSince = null;
+        activeAccountId = acc.id;
+        closeModalIfOpen();
+      } else {
+        renderQrModal(acc);
+      }
+    }
+  }
+}
+
+async function signOut() {
+  if (!confirm("Sign out of the dashboard? You'll need the password to get back in.")) return;
+  try {
+    await fetch("/api/logout", { method: "POST" });
+  } catch {
+    /* ignore */
+  }
+  window.location.href = "/login.html";
+}
+
+function railHtml(confirmedAccounts) {
+  return `
+    <div class="accounts-rail">
+      <div class="brand" title="Workorio Signal">💬</div>
+      ${confirmedAccounts
+        .map(
+          (a) => `
+        <div class="acc-tab ${currentView === "chats" && a.id === activeAccountId ? "active" : ""}" onclick="selectAccount('${a.id}')" title="${escapeHtml(a.label)}">
+          <div class="del-x" onclick="event.stopPropagation(); confirmDelete('${a.id}')" title="Delete number">×</div>
+          <div class="dot ${a.status}"></div>
+          <div>${a.status === "connected" ? "📱" : "⏳"}</div>
+          <div class="num">${escapeHtml(shortLabel(a.label))}</div>
+        </div>`
+        )
+        .join("")}
+      <div class="acc-tab ${currentView === "chats" && activeAccountId === null ? "active" : ""}" onclick="selectAccount(null)" title="All numbers">
+        <div>🗂️</div>
+        <div class="num">All</div>
+      </div>
+      <div class="rail-divider"></div>
+      <div class="acc-tab ${currentView === "tasks" ? "active" : ""}" onclick="selectView('tasks')" title="Tasks, possible tasks, mentions & tags — free, rule-based">
+        <div>📌</div>
+        <div class="num">Tasks</div>
+        <span class="count-badge" id="badge-tasks" style="display:none;"></span>
+      </div>
+      <div class="acc-tab ${currentView === "analytics" ? "active" : ""}" onclick="selectView('analytics')" title="Analytics">
+        <div>📊</div>
+        <div class="num">Stats</div>
+      </div>
+      <div class="acc-tab ${currentView === "ailogs" ? "active" : ""}" onclick="selectView('ailogs')" title="AI run/detection logs">
+        <div>🤖</div>
+        <div class="num">AI Logs</div>
+      </div>
+      <div class="acc-tab ${currentView === "settings" ? "active" : ""}" onclick="selectView('settings')" title="Settings">
+        <div>⚙️</div>
+        <div class="num">Settings</div>
+      </div>
+      <div class="rail-divider"></div>
+      <div class="add-acc-btn" onclick="addNumber()" title="Add number">+</div>
+      <button class="signout-btn" onclick="signOut()" title="Sign out of dashboard">🔒</button>
+    </div>`;
+}
+
+function renderShell() {
+  const app = document.getElementById("app");
+  const confirmedAccounts = accountsData.filter((a) => a.confirmed);
+  const active = confirmedAccounts.find((a) => a.id === activeAccountId);
+
+  let bodyHtml;
+  if (currentView === "chats") {
+    if (!confirmedAccounts.length) {
+      bodyHtml = `
+      <div class="main welcome-state" style="flex:1;">
+        <div class="welcome" style="height:100%;">
+          <div style="font-size:40px;">💬</div>
+          <h1>Connect your first WhatsApp number</h1>
+          <p>Link a WhatsApp number to start watching its groups and chats live, right here — no cost, nothing sent anywhere else. Take your time — everything else (Settings, Staff directory) is ready whenever you are too.</p>
+          <button onclick="addNumber()">+ Add number</button>
+        </div>
+      </div>`;
+    } else {
+      bodyHtml = `
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <div class="title-row">
+            <h2>${activeAccountId ? escapeHtml(active?.label || "") : "All numbers"}</h2>
+            ${activeAccountId ? `<button class="rename-btn" onclick="renameAccount('${activeAccountId}')" title="Rename">✏️</button>` : ""}
+          </div>
+          <div class="sub">${activeAccountId ? statusLabel(active?.status) : confirmedAccounts.length + " number(s) connected"}</div>
+        </div>
+        <div class="chat-list" id="chatList"></div>
+        ${
+          activeAccountId && active?.status === "connected"
+            ? `<div class="logout-row"><button class="logout-btn" onclick="confirmLogout('${activeAccountId}')">Log out this number</button></div>`
+            : ""
+        }
+      </div>
+      <div class="main">
+        <div class="header">
+          <button class="mobile-back-btn" onclick="backToMobileChatList()">←</button>
+          <span id="chatHeader">All messages</span>
+        </div>
+        <div class="messages" id="messages"></div>
+      </div>`;
+    }
+  } else if (currentView === "tasks") {
+    bodyHtml = renderTasksPanelHtml();
+  } else if (currentView === "analytics") {
+    bodyHtml = renderAnalyticsPanelHtml();
+  } else if (currentView === "ailogs") {
+    bodyHtml = renderAiLogsPanelHtml();
+  } else if (currentView === "settings") {
+    bodyHtml = renderSettingsPanelHtml();
+  } else if (currentView === "narrative") {
+    bodyHtml = renderNarrativePanelHtml();
+  }
+
+  const shellClasses = ["shell"];
+  if (currentView === "chats" && mobileChatDetailOpen) shellClasses.push("mobile-detail-open");
+
+  const showAccountStrip = currentView === "chats" && confirmedAccounts.length > 0;
+  const fullShellHtml = `<div class="${shellClasses.join(" ")}">${railHtml(confirmedAccounts)}${
+    showAccountStrip ? accountSwitcherStripHtml(confirmedAccounts) : ""
+  }${bodyHtml}</div>${bottomNavHtml()}`;
+
+  // This was the real source of the "everything flickers" reports — this
+  // whole-shell write used to run unconditionally every time renderShell()
+  // was called, which happens on every account-data change (a connection
+  // status flap, a QR field updating mid-pairing, etc.) — tearing down and
+  // rebuilding the ENTIRE app (rail, bottom nav, AND whatever panel was
+  // open — Settings, Tasks, all of it) even when nothing about the
+  // currently-viewed screen actually needed to change. The list-level fix
+  // applied to setListHtmlPreservingScroll never helped here, since this
+  // runs first and wipes out those very containers before that logic ever
+  // gets a chance to matter. Same principle as that fix, applied at the
+  // level that actually explains the symptom: skip the DOM write
+  // entirely when the computed HTML is identical to last time.
+  if (lastRenderedHtml.get(app) !== fullShellHtml) {
+    lastRenderedHtml.set(app, fullShellHtml);
+    app.innerHTML = fullShellHtml;
+  }
+
+  if (currentView === "chats") {
+    loadChats();
+    loadMessages();
+  } else if (currentView === "tasks") {
+    refreshSettingsData().then(loadTasks); // settings needed so ❓/🔔/🏷️ filters have tag definitions etc. ready
+  } else if (currentView === "analytics") {
+    loadAnalytics();
+  } else if (currentView === "ailogs") {
+    loadAiLogsView();
+  } else if (currentView === "settings") {
+    loadSettingsView();
+  } else if (currentView === "narrative") {
+    loadNarrativeView();
+  }
+}
+
+// ---------- Mobile-only navigation: bottom tab bar + account strip ----------
+// Both render unconditionally; CSS hides them above the mobile breakpoint
+// and hides the desktop rail below it, so nothing here affects desktop.
+
+function bottomNavHtml() {
+  return `
+    <div class="bottom-nav">
+      <div class="bottom-nav-item ${currentView === "chats" ? "active" : ""}" onclick="selectView('chats')">
+        <div>💬</div><div class="bn-label">Chats</div>
+      </div>
+      <div class="bottom-nav-item ${currentView === "tasks" ? "active" : ""}" onclick="selectView('tasks')">
+        <div>📌</div><div class="bn-label">Tasks</div>
+        <span class="count-badge" id="badge-tasks-mobile" style="display:none;"></span>
+      </div>
+      <div class="bottom-nav-item ${currentView === "analytics" ? "active" : ""}" onclick="selectView('analytics')">
+        <div>📊</div><div class="bn-label">Stats</div>
+      </div>
+      <div class="bottom-nav-item ${currentView === "ailogs" ? "active" : ""}" onclick="selectView('ailogs')">
+        <div>🤖</div><div class="bn-label">AI Logs</div>
+      </div>
+      <div class="bottom-nav-item ${currentView === "settings" ? "active" : ""}" onclick="selectView('settings')">
+        <div>⚙️</div><div class="bn-label">Settings</div>
+      </div>
+    </div>`;
+}
+
+function accountSwitcherStripHtml(confirmedAccounts) {
+  const chips = confirmedAccounts
+    .map(
+      (a) => `
+      <div class="acc-chip ${activeAccountId === a.id ? "active" : ""}" onclick="selectAccount('${a.id}')">
+        <span class="dot ${a.status}"></span>${escapeHtml(shortLabel(a.label))}
+      </div>`
+    )
+    .join("");
+  return `
+    <div class="account-switcher-strip">
+      <div class="acc-chip ${activeAccountId === null ? "active" : ""}" onclick="selectAccount(null)">🗂️ All</div>
+      ${chips}
+      <div class="acc-chip acc-chip-add" onclick="addNumber()">+ Add</div>
+    </div>`;
+}
+
+function selectView(view) {
+  currentView = view;
+  mobileChatDetailOpen = false; // switching tabs always returns Chats to its list on mobile
+  render();
+}
+
+function shortLabel(label) {
+  if (!label) return "";
+  return label.length > 14 ? label.slice(0, 13) + "…" : label;
+}
+
+function statusLabel(status) {
+  return { connecting: "Connecting…", qr: "Waiting for scan…", connected: "● Connected", disconnected: "Reconnecting…", logged_out: "Logged out" }[status] || status;
+}
+
+async function addNumber() {
+  try {
+    const { id } = await fetchJSON("/api/accounts", { method: "POST" });
+    pendingAccountId = id;
+    pendingSince = Date.now();
+    activeAccountId = id;
+    renderQrModal({ id, status: "connecting", qr: null, label: "New number" });
+  } catch (err) {
+    alert("Couldn't start linking: " + err.message);
+  }
+}
+
+const QR_TIMEOUT_MS = 25000; // if no QR shows up by then, something's actually wrong — don't spin forever
+
+function renderQrModal(acc) {
+  let overlay = document.getElementById("qrModalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "qrModalOverlay";
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+  }
+
+  const elapsed = pendingSince ? Date.now() - pendingSince : 0;
+  let html;
+
+  if (acc.status === "qr" && acc.qr) {
+    html = `
+      <div class="modal">
+        <h2>📱 Link a number</h2>
+        <p>Open WhatsApp on the phone you want to connect → Settings → Linked Devices → Link a Device, then scan this code.</p>
+        <img src="${acc.qr}" alt="QR code" />
+        <div class="status-pill">Waiting for scan…</div>
+        <div><button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button></div>
+      </div>`;
+  } else if (elapsed > QR_TIMEOUT_MS) {
+    html = `
+      <div class="modal">
+        <h2>⚠️ Taking longer than expected</h2>
+        <p>The server still hasn't generated a QR code. This usually means it can't reach WhatsApp's servers from this connection — check the hosting's outbound network/firewall settings (it needs to allow outbound WebSocket connections, not just inbound HTTP), and check the server's console/logs for an actual error.</p>
+        <div style="display:flex; gap:10px; justify-content:center; margin-top:16px;">
+          <button class="small-btn" onclick="retryAddNumber()">Try again</button>
+          <button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button>
+        </div>
+      </div>`;
+  } else {
+    html = `
+      <div class="modal">
+        <div class="spinner"></div>
+        <h2>Preparing QR code…</h2>
+        <p>This only takes a moment.</p>
+        <div><button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button></div>
+      </div>`;
+  }
+
+  // Same fix as the shell rebuild above: this used to rewrite the whole
+  // modal — including recreating the <img> from scratch — on every
+  // 3-second poll even when the QR code itself hadn't changed, which is
+  // exactly the kind of thing that shows up as a visible flash/flicker
+  // on a real phone screen. Skip the write when nothing's different.
+  if (lastRenderedHtml.get(overlay) !== html) {
+    lastRenderedHtml.set(overlay, html);
+    overlay.innerHTML = html;
+  }
+}
+
+async function retryAddNumber() {
+  closeModalIfOpen(true); // cancels and cleans up the stuck attempt
+  await addNumber(); // start a fresh one
+}
+
+function closeModalIfOpen(cancelled) {
+  const overlay = document.getElementById("qrModalOverlay");
+  if (overlay) overlay.remove();
+  if (cancelled) {
+    const idToRemove = pendingAccountId;
+    pendingAccountId = null;
+    pendingSince = null;
+    if (idToRemove) {
+      fetch(`/api/accounts/${idToRemove}`, { method: "DELETE" }).catch(() => {});
+    }
+    activeAccountId = null;
+  }
+}
+
+function selectAccount(id) {
+  currentView = "chats";
+  activeAccountId = id;
+  currentChat = null;
+  mobileChatDetailOpen = false;
+  render();
+}
+
+async function confirmLogout(id) {
+  const acc = accountsData.find((a) => a.id === id);
+  if (!confirm(`Log out ${acc?.label || "this number"} and unlink it from WhatsApp?\n\nMessages sent while logged out won't be recovered.`)) return;
+  try {
+    await fetchJSON(`/api/accounts/${id}/logout`, { method: "POST" });
+  } catch (err) {
+    alert("Logout failed: " + err.message);
+  }
+}
+
+async function confirmDelete(id) {
+  const acc = accountsData.find((a) => a.id === id);
+  if (!confirm(`Delete ${acc?.label || "this number"} from the dashboard?\n\nThis removes it and its messages from here, but does NOT unlink it from WhatsApp on the phone — use "Log out" for that instead.`)) return;
+  try {
+    await fetchJSON(`/api/accounts/${id}`, { method: "DELETE" });
+    if (activeAccountId === id) activeAccountId = null;
+    pollAccounts();
+  } catch (err) {
+    alert("Delete failed: " + err.message);
+  }
+}
+
+async function renameAccount(id) {
+  const acc = accountsData.find((a) => a.id === id);
+  const newLabel = prompt("Label for this number:", acc?.label || "");
+  if (newLabel === null) return;
+  const trimmed = newLabel.trim();
+  if (!trimmed) return;
+  try {
+    await fetchJSON(`/api/accounts/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: trimmed }),
+    });
+    pollAccounts();
+  } catch (err) {
+    alert("Rename failed: " + err.message);
+  }
+}
+
+async function loadChats() {
+  const qs = activeAccountId ? `?account_id=${encodeURIComponent(activeAccountId)}` : "";
+  let chats = [];
+  try {
+    chats = await fetchJSON(`/api/chats${qs}`);
+  } catch {
+    /* ignore */
+  }
+  const list = document.getElementById("chatList");
+  if (!list) return;
+
+  let html = `<div class="chat-item ${!currentChat ? "active" : ""}" onclick="selectChat(null)"><div class="name">All chats</div></div>`;
+  for (const c of chats) {
+    const label = activeAccountId ? c.chat_name : `${c.chat_name} (${shortLabel(c.account_label)})`;
+    html += `
+      <div class="chat-item ${currentChat === c.chat_name + "|" + c.account_id ? "active" : ""}" onclick="selectChat('${c.chat_name.replace(/'/g, "\\'")}', '${c.account_id}')">
+        <div class="name">${c.is_group ? "👥" : "👤"} ${escapeHtml(label)}</div>
+        <div class="count">${c.message_count} messages</div>
+      </div>`;
+  }
+  setListHtmlPreservingScroll(list, html);
+}
+
+function selectChat(name, accountId) {
+  currentChat = name ? name + "|" + accountId : null;
+  mobileChatDetailOpen = true;
+  const shell = document.querySelector(".shell");
+  if (shell) shell.classList.add("mobile-detail-open");
+  const header = document.getElementById("chatHeader");
+  if (header) header.textContent = name || "All messages";
+  loadChats();
+  loadMessages();
+}
+
+function backToMobileChatList() {
+  mobileChatDetailOpen = false;
+  const shell = document.querySelector(".shell");
+  if (shell) shell.classList.remove("mobile-detail-open");
+}
+
+async function loadMessages() {
+  const params = new URLSearchParams();
+  if (activeAccountId) params.set("account_id", activeAccountId);
+  if (currentChat) params.set("chat_name", currentChat.split("|")[0]);
+
+  let messages = [];
+  try {
+    messages = await fetchJSON(`/api/messages?${params.toString()}`);
+  } catch {
+    /* ignore */
+  }
+  const container = document.getElementById("messages");
+  if (!container) return;
+
+  // Only auto-scroll to the newest message if the user was already near
+  // the bottom before this refresh — if they've scrolled up to read
+  // older messages, a periodic refresh shouldn't yank them back down.
+  const wasNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+
+  if (!messages.length) {
+    setListHtmlPreservingScroll(container, `<div class="empty">No messages yet. Waiting for WhatsApp activity…</div>`);
+    return;
+  }
+
+  const html = messages
+    .slice()
+    .reverse()
+    .map((m) => {
+      const showChatName = !currentChat && m.chat_name !== m.sender;
+      const showAccountLabel = !activeAccountId;
+      const taskAction = m.is_task_like
+        ? `<span class="msg-flagged">📌 Task${m.task_status && m.task_status !== "open" ? " · " + m.task_status : ""}</span>`
+        : `<button class="msg-flag-btn" onclick="flagMessageAsTask(${m.id})" title="Mark as task">🚩 Mark as task</button>`;
+      return `
+      <div class="msg">
+        <div class="sender">${escapeHtml(m.sender)}${showChatName ? " · " + escapeHtml(m.chat_name) : ""}${showAccountLabel ? " · " + escapeHtml(shortLabel(m.account_label)) : ""}</div>
+        <div class="text">${escapeHtml(m.message_text)}</div>
+        <div class="msg-footer">
+          <div class="time">${new Date(m.created_at).toLocaleString()}</div>
+          ${taskAction}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  setListHtmlPreservingScroll(container, html, wasNearBottom ? "bottom" : "preserve");
+}
+
+function flagMessageAsTask(id) {
+  dueDateModalTaskId = id;
+  dueDateModalMode = "flag";
+  renderDueDateModal(null);
+}
+
+async function discardReviewItem(id) {
+  if (!confirm("Discard this from Possible/Mentions/Tags? It won't be treated as a task.")) return;
+  try {
+    await fetchJSON(`/api/messages/${id}/dismiss-review`, { method: "POST" });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't discard: " + err.message);
+  }
+}
+
+function toggleOriginalMessage(id) {
+  const el = document.getElementById(`original-${id}`);
+  if (el) el.style.display = el.style.display === "none" ? "block" : "none";
+}
+
+async function confirmLooksDone(id, isDone) {
+  try {
+    await fetchJSON(`/api/tasks/${id}/confirm-done`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isDone }),
+    });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't update: " + err.message);
+  }
+}
+
+// ---------------------------------------------------------------------
+// AI feedback (thumbs up/down) — a saved record only, reviewed manually
+// later to inform prompt changes. Nothing here changes AI behavior
+// automatically.
+// ---------------------------------------------------------------------
+
+const AI_FEEDBACK_REASON_LABELS = {
+  wrong_decision: "Wrong decision type",
+  wrong_assignee: "Wrong assignee",
+  wrong_due_date: "Wrong due date",
+  wrong_summary: "Wrong summary",
+  should_be_duplicate: "Should've been a duplicate",
+  missed_something: "Missed something",
+  other: "Other",
+};
+
+function aiFeedbackReasonLabel(code) {
+  return AI_FEEDBACK_REASON_LABELS[code] || code;
+}
+
+async function setAiFeedbackUp(id) {
+  try {
+    await fetchJSON(`/api/tasks/${id}/ai-feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rating: "up" }),
+    });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't save feedback: " + err.message);
+  }
+}
+
+let aiFeedbackModalTaskId = null;
+
+function openAiFeedbackReason(id) {
+  aiFeedbackModalTaskId = id;
+  let overlay = document.getElementById("aiFeedbackModalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "aiFeedbackModalOverlay";
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+  }
+  const reasonButtons = Object.entries(AI_FEEDBACK_REASON_LABELS)
+    .map(([code, label]) => `<button class="small-btn" style="width:100%; margin-bottom:6px; text-align:left;" onclick="submitAiFeedbackDown('${code}')">${escapeHtml(label)}</button>`)
+    .join("");
+  overlay.innerHTML = `
+    <div class="modal" style="text-align:left; width:280px;">
+      <h2 style="text-align:center;">👎 What went wrong?</h2>
+      <p style="text-align:center; font-size:12.5px;">Optional — helps spot patterns worth fixing later.</p>
+      ${reasonButtons}
+      <div style="text-align:center; margin-top:6px;"><button class="close-btn" onclick="closeAiFeedbackModal()">Cancel</button></div>
+    </div>`;
+}
+
+async function submitAiFeedbackDown(reason) {
+  try {
+    await fetchJSON(`/api/tasks/${aiFeedbackModalTaskId}/ai-feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rating: "down", reason }),
+    });
+    closeAiFeedbackModal();
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't save feedback: " + err.message);
+  }
+}
+
+function closeAiFeedbackModal() {
+  const overlay = document.getElementById("aiFeedbackModalOverlay");
+  if (overlay) overlay.remove();
+  aiFeedbackModalTaskId = null;
+}
+
+/* ---------- Export helper (free CSV export, used across views) ---------- */
+
+const STALE_DAYS = 3;
+
+function daysSince(dateStr) {
+  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86400000);
+}
+
+function flaggedCardHtml(m) {
+  const badges = [];
+  const classification = m.classification || (m.is_task_like ? "confirmed" : null);
+  if (m.is_task_like) {
+    const label = classification === "possible" ? "📌 Possible task" : "📌 Task";
+    badges.push(`<span class="tag">${label}${m.task_status && m.task_status !== "open" ? " · " + m.task_status : ""}</span>`);
+    if (typeof m.confidence_score === "number") {
+      const scoreClass = classification === "possible" ? "score-possible" : "score-confirmed";
+      badges.push(`<span class="tag ${scoreClass}">Score: ${m.confidence_score}</span>`);
+    }
+  }
+  if (m.is_mentioned) badges.push('<span class="tag">🔔 Mentioned</span>');
+  for (const t of m.custom_tags || []) badges.push(`<span class="tag">🏷️ ${escapeHtml(t)}</span>`);
+  if (m.possible_due_date) badges.push(`<span class="tag due">📅 ${escapeHtml(m.possible_due_date)}</span>`);
+  if (m.ai_status === "detected") badges.push('<span class="tag ai-badge">🤖 AI-detected</span>');
+  if (m.ai_status === "enriched") badges.push('<span class="tag ai-badge">✨ Enriched</span>');
+  if (m.ai_followup_count > 0) badges.push(`<span class="tag ai-badge">🔄 Followed up (${m.ai_followup_count})</span>`);
+
+  let isStale = false;
+  if (m.is_task_like && m.task_status === "open" && classification === "confirmed") {
+    const days = daysSince(m.created_at);
+    if (days >= STALE_DAYS) {
+      isStale = true;
+      badges.push(`<span class="tag stale">⏳ ${days} day${days === 1 ? "" : "s"} open</span>`);
+    }
+  }
+
+  let actions = "";
+  if (m.is_task_like) {
+    if (classification === "possible" && m.task_status === "open") {
+      actions = `
+        <button class="done-btn" onclick="confirmPossibleTask(${m.id})">✓ Confirm as task</button>
+        <button class="dismiss-btn" onclick="setTaskStatus(${m.id}, 'dismissed')">Not a task</button>
+        <button class="assign-btn" onclick="editAssignee(${m.id})">👤 Assign</button>
+        <button class="assign-btn" onclick="editDueDate(${m.id}, '${(m.possible_due_date || "").replace(/'/g, "\\'")}')">📅 Due date</button>`;
+    } else if (m.task_status === "open") {
+      actions = `
+        <button class="done-btn" onclick="setTaskStatus(${m.id}, 'done')">✓ Mark done</button>
+        <button class="dismiss-btn" onclick="setTaskStatus(${m.id}, 'dismissed')">Not a task</button>
+        <button class="assign-btn" onclick="editAssignee(${m.id})">👤 Assign</button>
+        <button class="assign-btn" onclick="editDueDate(${m.id}, '${(m.possible_due_date || "").replace(/'/g, "\\'")}')">📅 Due date</button>`;
+    } else {
+      actions = `<button class="reopen-btn" onclick="setTaskStatus(${m.id}, 'open')">↺ Reopen</button>`;
+    }
+  } else {
+    // A pure mention or tag, not (yet) a task — offer the same one-click
+    // promotion that already exists in the Chats view, so it can be
+    // turned into a real task without needing to go find the original
+    // message elsewhere. "Discard" is the counterpart: dismiss it as not
+    // relevant without needing to first mark it as a task and then undo
+    // that.
+    actions = `
+      <button class="assign-btn" onclick="flagMessageAsTask(${m.id})">🚩 Mark as task</button>
+      <button class="dismiss-btn" onclick="discardReviewItem(${m.id})">Discard</button>`;
+  }
+
+  const noteLine = m.task_note
+    ? `<div style="font-size:12px; color:var(--muted); margin-top:6px; font-style:italic;">Note: ${escapeHtml(m.task_note)}</div>`
+    : "";
+
+  const assigneeLine = m.is_task_like
+    ? m.requested_by_name
+      ? `<div style="font-size:11.5px; color:var(--muted); margin-top:4px;">🎯 Requested by <strong>${escapeHtml(m.requested_by_name)}</strong> → Assigned to <strong>${escapeHtml(m.assignee_name || m.sender)}</strong>${m.assignee_phone ? " (" + escapeHtml(m.assignee_phone) + ")" : ""}</div>`
+      : `<div style="font-size:11.5px; color:var(--muted); margin-top:4px;">🎯 Assigned to: <strong>${escapeHtml(m.assignee_name || m.sender)}</strong>${m.assignee_phone ? " (" + escapeHtml(m.assignee_phone) + ")" : ""}</div>`
+    : "";
+
+  // AI's clean summary is the headline when present; the original raw
+  // message is always still one click away, never hidden — same
+  // transparency principle as "Why flagged?" for the free system.
+  const headlineText = m.ai_summary || m.message_text;
+  const showOriginalToggle =
+    m.ai_summary && m.ai_summary !== m.message_text
+      ? `<div class="show-original">
+           <a href="javascript:void(0)" onclick="toggleOriginalMessage(${m.id})">Show original message ▾</a>
+           <div class="original-text" id="original-${m.id}" style="display:none;">${escapeHtml(m.message_text)}</div>
+         </div>`
+      : "";
+
+  // AI never auto-closes a task — this is the human-confirmation step
+  // for when it thinks something might be done.
+  const looksDoneBanner = m.looks_done_pending
+    ? `<div class="dup-warning">✅ Looks done — confirm? ${m.looks_done_note ? escapeHtml(m.looks_done_note) : ""}
+        <button class="dup-dismiss" onclick="confirmLooksDone(${m.id}, true)">Confirm done</button>
+        <button class="dup-keep" onclick="confirmLooksDone(${m.id}, false)">Not yet</button>
+      </div>`
+    : "";
+
+  // Thumbs up/down on any AI-touched task — a saved record only, reviewed
+  // manually later to spot patterns worth fixing in the AI prompt.
+  // Nothing here changes AI behavior automatically.
+  const isAiTouched = !!(m.ai_status || m.ai_followup_count > 0 || m.looks_done_pending || m.ai_feedback);
+  const aiFeedbackLine = isAiTouched
+    ? `<div class="ai-feedback-row">
+        <span class="ai-feedback-label">AI got this right?</span>
+        <button class="ai-feedback-btn ${m.ai_feedback === "up" ? "active-up" : ""}" onclick="setAiFeedbackUp(${m.id})" title="Correct">👍</button>
+        <button class="ai-feedback-btn ${m.ai_feedback === "down" ? "active-down" : ""}" onclick="openAiFeedbackReason(${m.id})" title="Wrong">👎</button>
+        ${m.ai_feedback === "down" && m.ai_feedback_reason ? `<span class="ai-feedback-reason">${escapeHtml(aiFeedbackReasonLabel(m.ai_feedback_reason))}</span>` : ""}
+      </div>`
+    : "";
+
+  const duplicateLine =
+    m.is_task_like && m.possible_duplicate_of && m.task_status === "open"
+      ? `<div class="dup-warning">⚠️ Possible duplicate (${m.possible_duplicate_similarity}% similar) of: "${escapeHtml(m.possible_duplicate_text || "")}"
+          <button class="dup-dismiss" onclick="setTaskStatus(${m.id}, 'dismissed')">Dismiss as duplicate</button>
+          <button class="dup-keep" onclick="clearDuplicateFlag(${m.id})">Keep — not a duplicate</button>
+        </div>`
+      : "";
+
+  const whyPanel = renderWhyFlaggedHtml(m);
+
+  return `
+    <div class="task-card${isStale ? " stale" : ""}">
+      <div class="task-text">${escapeHtml(headlineText)}</div>
+      ${showOriginalToggle}
+      <div class="task-meta">
+        <span>👤 ${escapeHtml(m.sender)}</span>
+        <span>· ${escapeHtml(m.chat_name)}</span>
+        <span>· ${escapeHtml(shortLabel(m.account_label))}</span>
+        ${badges.join("")}
+      </div>
+      ${assigneeLine}
+      ${looksDoneBanner}
+      ${duplicateLine}
+      ${actions ? `<div class="task-actions">${actions}</div>` : ""}
+      ${noteLine}
+      ${aiFeedbackLine}
+      ${whyPanel}
+    </div>`;
+}
+
+function renderWhyFlaggedHtml(m) {
+  if (!m.is_task_like || !m.detection_signals || !m.detection_signals.length) return "";
+  const uid = "why_" + m.id;
+  const rows = m.detection_signals
+    .map((s) => {
+      const pts = s.points === null || s.points === undefined ? "" : s.points > 0 ? `+${s.points}` : `${s.points}`;
+      const cls = s.points < 0 ? "why-neg" : "why-pos";
+      return `<div class="why-row"><span class="why-check ${cls}">${s.points < 0 ? "✕" : "✓"}</span><span class="why-label">${escapeHtml(categoryLabel(s.category))}: ${escapeHtml(s.label)}</span><span class="why-pts ${cls}">${pts}</span></div>`;
+    })
+    .join("");
+  const scoreLine =
+    typeof m.confidence_score === "number"
+      ? `<div class="why-total">Total score: ${m.confidence_score} → ${(m.classification || "confirmed") === "possible" ? "Possible task" : "Confirmed task"}</div>`
+      : "";
+  return `
+    <div class="why-flagged">
+      <button class="why-toggle" onclick="document.getElementById('${uid}').classList.toggle('open')">Why flagged? ▾</button>
+      <div class="why-body" id="${uid}">
+        ${rows}
+        ${scoreLine}
+      </div>
+    </div>`;
+}
+
+function categoryLabel(cat) {
+  return (
+    {
+      action: "Action",
+      request: "Request",
+      deadline: "Deadline",
+      urgency: "Urgency",
+      commitment: "Commitment",
+      negative: "Negative",
+      hinglish: "Hinglish pattern",
+      businessObject: "Business object",
+      person: "Known person",
+      manual: "Manual",
+    }[cat] || cat
+  );
+}
+
+let assignModalTaskId = null;
+
+async function editAssignee(id) {
+  assignModalTaskId = id;
+  let staff = [];
+  try {
+    staff = await fetchJSON("/api/staff");
+  } catch {
+    /* ignore, just show manual entry */
+  }
+  renderAssignModal(staff);
+}
+
+function renderAssignModal(staff) {
+  let overlay = document.getElementById("assignModalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "assignModalOverlay";
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+  }
+
+  const staffRows = staff
+    .map(
+      (s) => `
+    <div class="staff-pick-row" onclick="assignToStaff('${escapeHtml(s.name).replace(/'/g, "\\'")}', '${escapeHtml(s.phone || "").replace(/'/g, "\\'")}')">
+      <strong>${escapeHtml(s.name)}</strong>${s.role ? " · " + escapeHtml(s.role) : ""}${s.phone ? " · " + escapeHtml(s.phone) : ""}
+    </div>`
+    )
+    .join("");
+
+  overlay.innerHTML = `
+    <div class="modal" style="text-align:left; width:300px;">
+      <h2 style="text-align:center;">👤 Assign task</h2>
+      ${
+        staff.length
+          ? `<div style="max-height:200px; overflow-y:auto; margin-bottom:14px;">${staffRows}</div>`
+          : `<p style="font-size:12.5px; color:var(--muted);">No staff added yet — add your team under ⚙️ Settings for quick picks, or enter a name below.</p>`
+      }
+      <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">Or enter manually:</div>
+      <input type="text" id="assignNameInput" placeholder="Name" style="width:100%; padding:8px; margin-bottom:6px; border-radius:6px; border:1px solid var(--border); font-size:13px;" />
+      <input type="text" id="assignPhoneInput" placeholder="Phone (optional)" style="width:100%; padding:8px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px;" />
+      <button class="small-btn" onclick="submitManualAssign()" style="width:100%; margin-bottom:8px;">Assign</button>
+      <div style="text-align:center;"><button class="close-btn" onclick="closeAssignModal()">Cancel</button></div>
+    </div>`;
+}
+
+async function assignToStaff(name, phone) {
+  await doAssign(name, phone);
+}
+
+async function submitManualAssign() {
+  const name = document.getElementById("assignNameInput")?.value.trim();
+  const phone = document.getElementById("assignPhoneInput")?.value.trim() || "";
+  if (!name) {
+    alert("Enter a name.");
+    return;
+  }
+  await doAssign(name, phone);
+}
+
+async function doAssign(name, phone) {
+  try {
+    await fetchJSON(`/api/tasks/${assignModalTaskId}/assignee`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, phone }),
+    });
+    closeAssignModal();
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't update assignee: " + err.message);
+  }
+}
+
+function closeAssignModal() {
+  const overlay = document.getElementById("assignModalOverlay");
+  if (overlay) overlay.remove();
+  assignModalTaskId = null;
+}
+
+let dueDateModalTaskId = null;
+let dueDateModalMode = "edit"; // "edit" (existing task's due date) | "flag" (marking a message as a task, with an optional due date as part of that)
+
+function editDueDate(id, currentValue) {
+  dueDateModalTaskId = id;
+  dueDateModalMode = "edit";
+  renderDueDateModal(currentValue);
+}
+
+function renderDueDateModal(currentValue) {
+  let overlay = document.getElementById("dueDateModalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "dueDateModalOverlay";
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+  }
+  const isFlagMode = dueDateModalMode === "flag";
+  const title = isFlagMode ? "🚩 Mark as task" : "📅 Set due date";
+  const subtitle = isFlagMode
+    ? "Optional due date — pick one, or skip."
+    : `Currently: ${currentValue ? escapeHtml(currentValue) : "<em>none set</em>"}`;
+  const remarkField = isFlagMode
+    ? `<textarea id="taskRemarkInput" placeholder="Optional remark (e.g. why this matters, extra context)…" style="width:100%; padding:8px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px; font-family:inherit; resize:vertical; min-height:56px;"></textarea>`
+    : "";
+  overlay.innerHTML = `
+    <div class="modal" style="text-align:left; width:280px;">
+      <h2 style="text-align:center;">${title}</h2>
+      <p style="text-align:center; font-size:12.5px;">${subtitle}</p>
+      <input type="date" id="dueDateInput" style="width:100%; padding:8px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px;" />
+      ${remarkField}
+      <button class="small-btn" onclick="saveDueDate()" style="width:100%; margin-bottom:8px;">${isFlagMode ? "Mark as task" : "Save"}</button>
+      <button class="small-btn" onclick="clearDueDate()" style="width:100%; margin-bottom:8px; ${isFlagMode ? "" : "color:var(--danger);"}">${isFlagMode ? "Skip — no due date" : "Clear due date"}</button>
+      <div style="text-align:center;"><button class="close-btn" onclick="closeDueDateModal()">Cancel</button></div>
+    </div>`;
+}
+
+function currentRemarkValue() {
+  return document.getElementById("taskRemarkInput")?.value.trim() || "";
+}
+
+async function saveDueDate() {
+  const val = document.getElementById("dueDateInput")?.value;
+  if (!val) {
+    if (dueDateModalMode === "flag") {
+      // A date isn't required to flag a task — only to using "Save" as if
+      // one were picked. Treat a blank date + Save the same as Skip,
+      // still carrying along any remark that was typed.
+      await submitDueDate("", null);
+      return;
+    }
+    alert('Pick a date first, or use "Clear due date" instead.');
+    return;
+  }
+  const d = new Date(val + "T00:00:00");
+  const formatted = d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  await submitDueDate(formatted, val); // val is already the raw YYYY-MM-DD from the date input
+}
+
+async function clearDueDate() {
+  await submitDueDate("", null);
+}
+
+async function submitDueDate(value, isoValue) {
+  try {
+    if (dueDateModalMode === "flag") {
+      await fetchJSON(`/api/messages/${dueDateModalTaskId}/flag-as-task`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dueDate: value || undefined, dueDateIso: isoValue || undefined, note: currentRemarkValue() || undefined }),
+      });
+    } else {
+      await fetchJSON(`/api/tasks/${dueDateModalTaskId}/due-date`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dueDate: value, dueDateIso: isoValue }),
+      });
+    }
+    closeDueDateModal();
+    refreshCurrentCardView();
+  } catch (err) {
+    alert((dueDateModalMode === "flag" ? "Couldn't flag as task: " : "Couldn't update due date: ") + err.message);
+  }
+}
+
+function closeDueDateModal() {
+  const overlay = document.getElementById("dueDateModalOverlay");
+  if (overlay) overlay.remove();
+  dueDateModalTaskId = null;
+  dueDateModalMode = "edit";
+}
+
+async function clearDuplicateFlag(id) {
+  try {
+    await fetchJSON(`/api/tasks/${id}/clear-duplicate`, { method: "POST" });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't update: " + err.message);
+  }
+}
+
+
+
+function renderTasksPanelHtml() {
+  return `
+    <div class="tasks-panel">
+      <div class="tasks-header">
+        <h2>📌 Tasks</h2>
+        <div class="sub">Free, rule-based multi-signal scoring — flags messages that score high enough to auto-confirm. Not AI, so review before acting; it will occasionally miscall something. Lower-confidence messages land under ❓ Possible instead of being silently dropped, and mentions/tags live right here too — one page, no navigating between screens.</div>
+        <div id="lastAiCheckLine" style="font-size:11.5px; color:var(--muted); margin:2px 0 10px;"></div>
+        <button class="small-btn" onclick="selectView('narrative')" style="margin-bottom:10px;">📝 View situation summary</button>
+        <div class="task-filters">
+          <button class="${taskFilter === "all" ? "active" : ""}" data-filter="all" onclick="setTaskFilter('all')">All tasks</button>
+          <button class="${taskFilter === "open" ? "active" : ""}" data-filter="open" onclick="setTaskFilter('open')">Open</button>
+          <button class="${taskFilter === "dueToday" ? "active" : ""}" data-filter="dueToday" onclick="setTaskFilter('dueToday')" id="filterBtnDueToday">📅 Due Today${countSuffix(lastCounts.dueToday)}</button>
+          <button class="${taskFilter === "dueTomorrow" ? "active" : ""}" data-filter="dueTomorrow" onclick="setTaskFilter('dueTomorrow')" id="filterBtnDueTomorrow">📆 Due Tomorrow${countSuffix(lastCounts.dueTomorrow)}</button>
+          <button class="${taskFilter === "done" ? "active" : ""}" data-filter="done" onclick="setTaskFilter('done')">Done</button>
+          <button class="${taskFilter === "dismissed" ? "active" : ""}" data-filter="dismissed" onclick="setTaskFilter('dismissed')">Dismissed</button>
+          <span class="filter-divider"></span>
+          <button class="${taskFilter === "possible" ? "active" : ""}" data-filter="possible" onclick="setTaskFilter('possible')" id="filterBtnPossible">❓ Possible${countSuffix(lastCounts.possible)}</button>
+          <button class="${taskFilter === "mention" ? "active" : ""}" data-filter="mention" onclick="setTaskFilter('mention')" id="filterBtnMentions">🔔 Mentions${countSuffix(lastCounts.mentions)}</button>
+          <button class="${taskFilter === "tag" ? "active" : ""}" data-filter="tag" onclick="setTaskFilter('tag')" id="filterBtnTags">🏷️ Tags${countSuffix(lastCounts.tags)}</button>
+          <button class="${taskFilter === "ai" ? "active" : ""}" data-filter="ai" onclick="setTaskFilter('ai')" id="filterBtnAi">🤖 AI${countSuffix(lastCounts.aiTouched)}</button>
+          <div class="filter-actions-group">
+            <div class="view-toggle">
+              <button class="${taskViewMode === "list" ? "active" : ""}" data-view="list" onclick="setTaskViewMode('list')" title="List view">☰</button>
+              <button class="${taskViewMode === "grid" ? "active" : ""}" data-view="grid" onclick="setTaskViewMode('grid')" title="Grid view">▦</button>
+            </div>
+            <button onclick="rescanHistory()" class="export-btn" style="margin-left:0;">🔄 Re-scan history</button>
+            <button onclick="runAiCheckNow()" class="export-btn" style="margin-left:0;" id="runAiNowBtn">🤖 Run AI Check Now</button>
+          </div>
+        </div>
+      </div>
+      <div class="tasks-list${taskViewMode === "grid" ? " grid-view" : ""}" id="tasksList"></div>
+    </div>`;
+}
+
+function setTaskViewMode(mode) {
+  taskViewMode = mode;
+  document.querySelectorAll(".view-toggle button[data-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === mode);
+  });
+  const list = document.getElementById("tasksList");
+  if (list) list.classList.toggle("grid-view", mode === "grid");
+}
+
+// "open" | "done" | "dismissed" | "all" map to confirmed-task statuses
+// (the original Tasks filters); "possible" | "mention" | "tag" pull from
+// the same review-queue data that used to live on its own separate page.
+const TASK_STATUS_FILTERS = new Set(["open", "done", "dismissed", "all"]);
+
+function setTaskFilter(f) {
+  taskFilter = f;
+  document.querySelectorAll(".task-filters button[data-filter]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filter === f);
+  });
+  loadTasks();
+}
+
+async function loadTasks() {
+  loadLastAiCheckLine();
+  const params = new URLSearchParams();
+  if (activeAccountId) params.set("account_id", activeAccountId);
+
+  let items = [];
+  let emptyMessage;
+
+  try {
+    if (taskFilter === "dueToday") {
+      params.set("status", "open");
+      params.set("classification", "confirmed");
+      params.set("dueToday", "true");
+      items = await fetchJSON(`/api/tasks?${params.toString()}`);
+      emptyMessage = "Nothing due today.";
+    } else if (taskFilter === "dueTomorrow") {
+      params.set("status", "open");
+      params.set("classification", "confirmed");
+      params.set("dueTomorrow", "true");
+      items = await fetchJSON(`/api/tasks?${params.toString()}`);
+      emptyMessage = "Nothing due tomorrow yet.";
+    } else if (taskFilter === "ai") {
+      params.set("status", "all");
+      params.set("classification", "confirmed");
+      params.set("aiTouched", "true");
+      items = await fetchJSON(`/api/tasks?${params.toString()}`);
+      emptyMessage = "Nothing AI has touched yet — check back after the next scheduled run, or use \"Run AI Check Now\".";
+    } else if (TASK_STATUS_FILTERS.has(taskFilter)) {
+      params.set("status", taskFilter);
+      params.set("classification", "confirmed");
+      items = await fetchJSON(`/api/tasks?${params.toString()}`);
+      emptyMessage = `No ${taskFilter === "all" ? "" : taskFilter} tasks found.`;
+    } else {
+      params.set("type", taskFilter);
+      items = await fetchJSON(`/api/review?${params.toString()}`);
+      emptyMessage =
+        taskFilter === "possible"
+          ? "Nothing waiting for review right now."
+          : taskFilter === "mention"
+          ? "No mentions yet."
+          : "No tagged messages yet — set up custom tags under ⚙️ Settings.";
+    }
+  } catch {
+    /* ignore */
+  }
+
+  const list = document.getElementById("tasksList");
+  if (!list) return;
+
+  if (!items.length) {
+    setListHtmlPreservingScroll(list, `<div class="empty">${emptyMessage}</div>`);
+    return;
+  }
+
+  setListHtmlPreservingScroll(list, items.map((t) => flaggedCardHtml(t)).join(""));
+}
+
+async function setTaskStatus(id, status) {
+  let note;
+  if (status === "done" || status === "dismissed") {
+    note = prompt(
+      status === "done"
+        ? "Optional note on how this was closed (leave blank to skip):"
+        : "Optional note on why this wasn't a task (leave blank to skip):"
+    );
+    if (note === null) return; // cancelled
+  }
+  try {
+    await fetchJSON(`/api/tasks/${id}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, note: note || undefined }),
+    });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't update task: " + err.message);
+  }
+}
+
+async function confirmPossibleTask(id) {
+  try {
+    await fetchJSON(`/api/tasks/${id}/confirm`, { method: "POST" });
+    refreshCurrentCardView();
+  } catch (err) {
+    alert("Couldn't confirm task: " + err.message);
+  }
+}
+
+function refreshCurrentCardView() {
+  loadTasks();
+}
+
+/* ---------- Analytics view ---------- */
+
+function renderAnalyticsPanelHtml() {
+  return `
+    <div class="tasks-panel">
+      <div class="tasks-header">
+        <h2>📊 Analytics</h2>
+        <div class="sub">Simple counts from your stored messages, last 14 days. No AI — just tallying what's already saved.</div>
+      </div>
+      <div class="tasks-list" id="analyticsBody" style="gap:6px;"></div>
+    </div>`;
+}
+
+function renderNarrativePanelHtml() {
+  return `
+    <div class="tasks-panel">
+      <div class="tasks-header">
+        <button class="small-btn" onclick="selectView('tasks')" style="margin-bottom:10px;">← Back to Tasks</button>
+        <h2>📝 Situation Summary</h2>
+        <div class="sub">An AI-written read on your open tasks, grouped by what actually matters right now — generated from the same clean task summaries you already see, not raw chat. Only ever regenerated when you tap refresh below, or when a real digest email goes out — never on its own schedule, so opening this page never costs anything by itself.</div>
+      </div>
+      <div class="tasks-list" id="narrativeBody" style="gap:10px;"></div>
+    </div>`;
+}
+
+function renderAiLogsPanelHtml() {
+  return `
+    <div class="tasks-panel">
+      <div class="tasks-header">
+        <h2>🤖 AI Logs</h2>
+        <div class="sub">A detailed record of every AI run — separate from the quick "Last run status" in Settings — specifically detailed enough to cross-check against OpenAI's own Usage portal (exact timestamps, token counts, model, cost) and to trace a task back to the exact decision that created it. Kept for 45 days, then purged automatically.</div>
+        <div id="aiLogsSummaryLine" style="font-size:11.5px; color:var(--muted); margin:6px 0 4px;"></div>
+      </div>
+      <div class="tasks-list" style="gap:14px;">
+        <div id="aiFeedbackSection"></div>
+        <div style="border-top:1px solid var(--border); margin:4px 0;"></div>
+        <div id="aiLogsBody" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
+    </div>`;
+}
+
+function barRows(items, labelKey) {
+  const max = Math.max(1, ...items.map((i) => i.count));
+  return items
+    .map(
+      (i) => `
+      <div class="bar-row">
+        <div class="bar-label" title="${escapeHtml(i[labelKey])}">${escapeHtml(i[labelKey])}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${((i.count / max) * 100).toFixed(0)}%"></div></div>
+        <div class="bar-count">${i.count}</div>
+      </div>`
+    )
+    .join("");
+}
+
+async function loadAnalytics() {
+  const params = new URLSearchParams({ days: "14" });
+  if (activeAccountId) params.set("account_id", activeAccountId);
+
+  let data = null;
+  try {
+    data = await fetchJSON(`/api/analytics?${params.toString()}`);
+  } catch {
+    /* ignore */
+  }
+
+  const body = document.getElementById("analyticsBody");
+  if (!body) return;
+  if (!data) {
+    body.innerHTML = `<div class="empty">Couldn't load analytics.</div>`;
+    return;
+  }
+
+  const dayItems = data.perDay.map((d) => ({ label: d.date, count: d.count }));
+  const chatItems = data.topChats.map((c) => ({ label: c.chat_name, count: c.count }));
+  const senderItems = data.topSenders.map((s) => ({ label: s.sender, count: s.count }));
+
+  body.innerHTML = `
+    <div class="stat-cards">
+      <div class="stat-card"><div class="stat-num">${data.totalMessages}</div><div class="stat-label">Messages (14d)</div></div>
+      <div class="stat-card"><div class="stat-num">${data.totalChats}</div><div class="stat-label">Active chats</div></div>
+      <div class="stat-card"><div class="stat-num">${data.taskStats.open}</div><div class="stat-label">Open tasks</div></div>
+      <div class="stat-card"><div class="stat-num">${data.mentionCount}</div><div class="stat-label">Mentions (14d)</div></div>
+    </div>
+    <div class="section-title">Messages per day</div>
+    ${dayItems.length ? barRows(dayItems, "label") : '<div class="empty">No data yet.</div>'}
+    <div class="section-title">Top chats</div>
+    ${chatItems.length ? barRows(chatItems, "label") : '<div class="empty">No data yet.</div>'}
+    <div class="section-title">Top senders</div>
+    ${senderItems.length ? barRows(senderItems, "label") : '<div class="empty">No data yet.</div>'}
+  `;
+}
+
+/* ---------- AI Logs view ---------- */
+
+async function loadNarrativeView() {
+  renderNarrativeContent();
+}
+
+async function renderNarrativeContent() {
+  const el = document.getElementById("narrativeBody");
+  if (!el) return;
+  el.innerHTML = `<div class="empty">Loading…</div>`;
+
+  let data;
+  try {
+    data = await fetchJSON("/api/ai/narrative");
+  } catch (err) {
+    el.innerHTML = `<div class="empty">Couldn't load: ${escapeHtml(err.message)}</div>`;
+    return;
+  }
+
+  if (!data.enabled) {
+    el.innerHTML = `<div class="empty">The AI narrative summary is currently off. Turn it on under Settings → Email digest to start using this page.</div>`;
+    return;
+  }
+
+  const updatedLine = data.generatedAt
+    ? `<div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">Updated ${formatRelativeTime(data.generatedAt)}</div>`
+    : `<div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">Nothing generated yet.</div>`;
+
+  const narrativeHtml = data.text
+    ? data.text
+        .split("\n")
+        .map((line) => (line.trim() ? `<p style="margin:0 0 10px;">${escapeHtml(line).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>` : ""))
+        .join("")
+    : `<div class="empty">Click refresh below to generate your first summary.</div>`;
+
+  el.innerHTML = `
+    ${updatedLine}
+    <div class="task-card">${narrativeHtml}</div>
+    <button class="small-btn" id="narrativeRefreshBtn" onclick="refreshNarrative()">🔄 Refresh now</button>`;
+}
+
+async function refreshNarrative() {
+  const btn = document.getElementById("narrativeRefreshBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "Generating…"; }
+  try {
+    await fetchJSON("/api/ai/narrative/refresh", { method: "POST" });
+    await renderNarrativeContent();
+  } catch (err) {
+    alert("Couldn't refresh: " + err.message);
+    if (btn) { btn.disabled = false; btn.textContent = "🔄 Refresh now"; }
+  }
+}
+
+async function loadAiLogsView() {
+  await loadAiFeedbackSection();
+  const body = document.getElementById("aiLogsBody");
+  const summaryLine = document.getElementById("aiLogsSummaryLine");
+  if (!body) return;
+
+  if (aiLogsShowingFeedbackPage) {
+    body.innerHTML = ""; // the run log stays hidden while the feedback sub-page is open — no race with loadAiFeedbackSection above, since this now runs strictly after it
+    if (summaryLine) summaryLine.textContent = "";
+    return;
+  }
+
+  let logs = [];
+  let summary = null;
+  try {
+    [logs, summary] = await Promise.all([fetchJSON("/api/ai/logs?limit=200"), fetchJSON("/api/ai/logs/summary")]);
+  } catch {
+    body.innerHTML = `<div class="empty">Couldn't load AI logs.</div>`;
+    return;
+  }
+
+  if (summaryLine && summary) {
+    const rate = settingsData.aiConfig?.usdToInrRate || 93;
+    const inr = (usd) => `₹${(usd * rate).toFixed(2)}`;
+    if (summary.totalEntries) {
+      summaryLine.innerHTML = `${summary.totalEntries} entries · oldest: ${new Date(summary.oldestEntry).toLocaleDateString()} · ${summary.retentionDays}-day retention<br>
+        <b>Total: ~$${summary.totalCost.toFixed(4)} (${inr(summary.totalCost)})</b> —
+        Task Detection: $${summary.taskDetectionCost.toFixed(4)} (${inr(summary.taskDetectionCost)}) ·
+        Narrative: $${summary.narrativeCost.toFixed(4)} (${inr(summary.narrativeCost)})
+        ${summary.otherCost ? ` · Other: $${summary.otherCost.toFixed(4)} (${inr(summary.otherCost)})` : ""}`;
+    } else {
+      summaryLine.textContent = `No entries yet · ${summary.retentionDays}-day retention once AI starts running`;
+    }
+  }
+
+  if (!logs.length) {
+    body.innerHTML = `<div class="empty">Nothing here yet — this fills in once the AI layer runs, whether on its schedule or via "Run AI Check Now" on the Tasks page.</div>`;
+    return;
+  }
+
+  body.innerHTML = logs
+    .map((entry) => {
+      const isHeartbeat = entry.chatName.startsWith("(") && !entry.decisions.length; // a run-level "found nothing anywhere" entry, not a real per-chat call — see the heartbeat logic in aiTaskDetector.js
+      const decisionRows = isHeartbeat
+        ? '<div style="padding:4px 0; font-size:12px; color:var(--muted);">✅ Checked — nothing new to process this run.</div>'
+        : entry.decisions.length
+        ? entry.decisions
+            .map(
+              (d) =>
+                `<div style="padding:4px 0; border-top:1px solid var(--border); font-size:12px;">
+                  <span style="color:var(--muted);">"${escapeHtml(d.messageText)}"</span>
+                  → <strong>${escapeHtml(d.decision)}</strong>${d.taskIdRef != null ? ` (task #${d.taskIdRef})` : ""}
+                </div>`
+            )
+            .join("")
+        : '<div style="padding:4px 0; font-size:12px; color:var(--muted);">No decisions recorded for this call.</div>';
+
+      return `
+        <div class="task-card">
+          <div class="task-text" style="font-size:13px;">${escapeHtml(entry.chatName)} <span style="color:var(--muted); font-weight:400;">· ${escapeHtml(entry.accountLabel)} · ${escapeHtml(entry.slotId)}</span></div>
+          <div class="task-meta">
+            <span>${new Date(entry.at).toLocaleString()}</span>
+            <span class="tag">${escapeHtml(entry.model)}</span>
+            <span class="tag">${entry.promptTokens}+${entry.completionTokens} tokens</span>
+            <span class="tag">$${entry.cost.toFixed(5)}</span>
+          </div>
+          ${decisionRows}
+        </div>`;
+    })
+    .join("");
+}
+
+// The grouped-by-reason breakdown is what actually makes feedback useful
+// for improving the AI prompt over time — turning "the AI seems to get
+// things wrong sometimes" into "7 of 12 were wrong-assignee this month,"
+// something concrete enough to actually act on (e.g. via the guidance
+// box in Settings, or a permanent prompt change in the next build).
+async function loadAiFeedbackSection() {
+  const el = document.getElementById("aiFeedbackSection");
+  if (!el) return;
+
+  if (aiLogsShowingFeedbackPage) {
+    await renderAiFeedbackSubPage(el);
+    return;
+  }
+
+  let data;
+  try {
+    data = await fetchJSON("/api/ai/feedback?rating=all");
+  } catch {
+    el.innerHTML = "";
+    return;
+  }
+
+  if (!data.total) {
+    el.innerHTML = `<div style="font-size:12.5px; color:var(--muted);">No AI feedback rated yet — use 👍/👎 right on a task card to start building this up.</div>`;
+    return;
+  }
+
+  el.innerHTML = `<button class="small-btn" onclick="openAiFeedbackPage()">👍👎 Feedback (${data.total}) → tap to view</button>`;
+}
+
+function openAiFeedbackPage() {
+  aiLogsShowingFeedbackPage = true;
+  loadAiFeedbackSection();
+}
+
+function closeAiFeedbackPage() {
+  aiLogsShowingFeedbackPage = false;
+  loadAiLogsView(); // restores the normal run log too, not just the compact summary
+}
+
+function setAiFeedbackFilter(filter) {
+  aiFeedbackFilter = filter;
+  loadAiFeedbackSection();
+}
+
+async function renderAiFeedbackSubPage(el) {
+  let data;
+  try {
+    data = await fetchJSON(`/api/ai/feedback?rating=${aiFeedbackFilter}`);
+  } catch {
+    el.innerHTML = `<button class="small-btn" onclick="closeAiFeedbackPage()">← Back to AI Logs</button><div class="empty">Couldn't load feedback.</div>`;
+    return;
+  }
+
+  const filterTabs = ["down", "up", "all"]
+    .map((f) => {
+      const label = f === "down" ? `👎 Wrong (${data.downCount ?? ""})` : f === "up" ? `👍 Right (${data.upCount ?? ""})` : `All (${data.total ?? ""})`;
+      const active = f === aiFeedbackFilter;
+      return `<button class="small-btn" style="${active ? "background:var(--ink); color:white;" : ""}" onclick="setAiFeedbackFilter('${f}')">${label}</button>`;
+    })
+    .join(" ");
+
+  const reasonBreakdown = Object.keys(data.byReason || {}).length
+    ? `<div style="margin:8px 0;">${Object.entries(data.byReason)
+        .sort((a, b) => b[1] - a[1])
+        .map(([reason, count]) => `<span class="tag" style="margin-right:4px;">${escapeHtml(aiFeedbackReasonLabel(reason))}: ${count}</span>`)
+        .join("")}</div>`
+    : "";
+
+  const recordRows = data.records.length
+    ? data.records
+        .slice(0, 100)
+        .map(
+          (r) => `
+        <div style="padding:6px 0; border-top:1px solid var(--border); font-size:12px;">
+          ${r.rating === "up" ? "👍" : "👎"} <span style="color:var(--muted);">"${escapeHtml(r.messageText)}"</span>
+          ${r.reason ? ` — <strong>${escapeHtml(aiFeedbackReasonLabel(r.reason))}</strong>` : ""}
+          <span style="color:var(--muted);">· ${escapeHtml(r.chatName)} · ${r.at ? new Date(r.at).toLocaleDateString() : ""} · task status: ${escapeHtml(r.taskStatus || "—")}</span>
+        </div>`
+        )
+        .join("")
+    : '<div style="padding:8px 0; font-size:12px; color:var(--muted);">Nothing here for this filter.</div>';
+
+  el.innerHTML = `
+    <button class="small-btn" onclick="closeAiFeedbackPage()">← Back to AI Logs</button>
+    <h3 style="margin:12px 0 6px; font-size:14px;">Feedback (${data.total})</h3>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">${filterTabs}</div>
+    ${reasonBreakdown}
+    ${recordRows}`;
+}
+
+/* ---------- Settings view ---------- */
+
+function renderSettingsPanelHtml() {
+  return `
+    <div class="tasks-panel">
+      <div class="tasks-header">
+        <h2>⚙️ Settings</h2>
+        <div class="sub">Configure watch names (for mention detection) and custom tag rules — all free, local keyword matching, no AI.</div>
+      </div>
+      <div class="tasks-list" id="settingsBody" style="gap:24px;"></div>
+    </div>`;
+}
+
+async function loadSettingsView() {
+  await refreshSettingsData();
+  try {
+    staffData = await fetchJSON("/api/staff");
+  } catch {
+    staffData = [];
+  }
+  try {
+    clientsData = await fetchJSON("/api/clients");
+  } catch {
+    clientsData = [];
+  }
+  const body = document.getElementById("settingsBody");
+  if (!body) return;
+
+  // A drill-down sub-page reached through Settings, not a separate main
+  // nav destination — keeps Settings itself lean regardless of how many
+  // staff get added (the whole reason this was built), rather than
+  // taking a slot in the main nav for something that's config, not a
+  // daily-use view.
+  if (settingsShowingStaffPage) {
+    renderStaffManagePage(body);
+    return;
+  }
+  if (settingsShowingClientsPage) {
+    renderClientsManagePage(body);
+    return;
+  }
+  // Settings used to be one long scroll through every section at once —
+  // this got genuinely large as more integration and AI options were
+  // added. Now it's a short menu by default; picking a category shows
+  // only that category's sections (existing markup, untouched — each
+  // section already carries a data-category attribute, filtered below)
+  // behind its own back button, same drill-down spirit as Staff/Client.
+  if (!settingsActiveCategory) {
+    const menuHtml = renderSettingsMenuHtml();
+    if (lastRenderedHtml.get(body) !== menuHtml) {
+      lastRenderedHtml.set(body, menuHtml);
+      body.innerHTML = menuHtml;
+    }
+    loadVersionLine();
+    return;
+  }
+
+  const aiConfig = settingsData.aiConfig || {
+    enabled: false, detectNew: true, enrichExisting: true, apiKeySet: false, apiKeyPreview: null,
+    model: "gpt-5-nano", monthlyBudgetUsd: 3, spentThisMonthUsd: 0, paused: false, pausedReason: null,
+    officeHoursStartHour: 10, officeHoursEndHour: 19, daytimeFrequencyMinutes: 60, daytimeLookbackHours: 3,
+    offDayFrequencyMinutes: 240, offDayLookbackHours: 6, officeDays: [1, 2, 3, 4, 5, 6], extraPasses: [], lastRuns: {},
+  };
+  currentAiExtraPassIds = aiConfig.extraPasses.map((p) => p.id);
+  currentAiExtraPassLabels = aiConfig.extraPasses.map((p) => p.label);
+
+  const nameChips =
+    settingsData.watchNames
+      .map(
+        (n) =>
+          `<span class="tag-chip"><span onclick="editWatchName('${n.replace(/'/g, "\\'")}')" style="cursor:pointer;" title="Click to edit">${escapeHtml(n)}</span> <span class="del" onclick="removeWatchName('${n.replace(/'/g, "\\'")}')">×</span></span>`
+      )
+      .join("") || '<span style="color:var(--muted); font-size:12.5px;">None set yet.</span>';
+
+  const tagRows =
+    settingsData.customTags
+      .map(
+        (t) => `
+      <div class="task-card" style="margin-bottom:8px;">
+        <div class="task-text">${escapeHtml(t.label)}</div>
+        <div class="task-meta">${t.keywords.map((k) => `<span class="tag">${escapeHtml(k)}</span>`).join("")}</div>
+        <div class="task-actions">
+          <button class="assign-btn" onclick="editCustomTag('${t.id}', '${escapeHtml(t.label).replace(/'/g, "\\'")}', '${t.keywords.join(", ").replace(/'/g, "\\'")}')">Edit</button>
+          <button class="dismiss-btn" onclick="removeCustomTag('${t.id}')">Delete</button>
+        </div>
+      </div>`
+      )
+      .join("") || '<div style="color:var(--muted); font-size:12.5px;">No custom tags yet.</div>';
+
+  const staffRows =
+    staffData
+      .map(
+        (s) => `
+      <div class="task-card" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <div class="task-text" style="margin-bottom:2px;">${escapeHtml(s.name)}</div>
+          <div style="font-size:11.5px; color:var(--muted);">${s.role ? escapeHtml(s.role) + " · " : ""}${s.phone ? escapeHtml(s.phone) : "No phone on file"}</div>
+        </div>
+        <button class="dismiss-btn" onclick="removeStaffMember('${s.id}')">Delete</button>
+      </div>`
+      )
+      .join("") || '<div style="color:var(--muted); font-size:12.5px;">No staff added yet.</div>';
+
+  const categorySectionsHtml = `
+    <div class="settings-section" data-category="detection">
+      <h3>Watch names (for mentions)</h3>
+      <p>Any message containing one of these (case-insensitive) shows up under 🔔 Mentions — useful alongside real WhatsApp @mentions, which are already detected automatically with no setup.</p>
+      <div style="margin-bottom:10px;">${nameChips}</div>
+      <button class="small-btn" onclick="addWatchName()">+ Add watch name</button>
+    </div>
+    <div class="settings-section" data-category="directories">
+      <h3>Staff directory</h3>
+      <p>Add your team once — pick from this list when assigning tasks instead of typing name and phone each time. Also sharpens auto-detected assignees: if a mentioned person's number matches someone here, their name from this list is used instead of their raw WhatsApp display name.</p>
+      <button class="small-btn" onclick="openStaffManagePage()">Staff directory (${staffData.length}) → tap to manage</button>
+    </div>
+    <div class="settings-section" data-category="directories">
+      <h3>Client directory</h3>
+      <p>Curates who's actually asking for something — the counterpart to Staff, used for "requested by" instead of "assigned to". If a mentioned or sending number matches someone here, their real name and company are used instead of a raw WhatsApp display name or unresolved mention.</p>
+      <button class="small-btn" onclick="openClientsManagePage()">Client directory (${clientsData.length}) → tap to manage</button>
+    </div>
+    <div class="settings-section" data-category="detection">
+      <h3>Custom tags</h3>
+      <p>Define your own keyword rules — e.g. label "Invoice" with keywords "invoice, gst, payment due". Matching messages show up under 🏷️ Tags.</p>
+      ${tagRows}
+      <button class="small-btn" onclick="addCustomTag()" style="margin-top:6px;">+ Add custom tag</button>
+    </div>
+    <div class="settings-section" data-category="integrations">
+      <h3>Webhook (optional integration, free)</h3>
+      <p>Point this at a webhook URL — a free Zapier, Make.com, n8n, or Google Sheets webhook all work — and every new task, mention, or tagged message gets sent there automatically as JSON, the moment it's detected. Leave blank to disable.</p>
+      <input type="text" id="webhookInput" value="${escapeHtml(settingsData.webhookUrl || "")}" placeholder="https://hooks.zapier.com/..." style="width:100%; max-width:420px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; margin-bottom:8px; display:block;" />
+      <div style="display:flex; gap:8px;">
+        <button class="small-btn" onclick="saveWebhookUrl()">Save webhook URL</button>
+        <button class="small-btn" onclick="sendTestWebhookNow()">🧪 Send test webhook</button>
+      </div>
+    </div>
+    <div class="settings-section" data-category="digest">
+      <h3>Email digest of open tasks (free)</h3>
+      <p>An email listing every open task, sent via your own email account's SMTP — free at this volume with Gmail, Outlook, or similar. For Gmail, use an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App Password</a>, not your normal password. Add several recipients by separating them with commas — everyone listed gets the same email. Supports multiple send times per day — e.g. a morning and an evening digest — each tracked independently, so sending one doesn't skip the other.</p>
+      <p id="serverTimeLine" style="font-size:11.5px; color:var(--muted); background:var(--paper); border:1px solid var(--border); border-radius:6px; padding:6px 10px; display:inline-block;">Checking server time…</p>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:10px 0;">
+        <input type="checkbox" id="digestEnabled" ${settingsData.digest?.enabled ? "checked" : ""} /> Enable digest emails
+      </label>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; max-width:460px; margin-bottom:10px;">
+        <input type="email" multiple id="digestToEmail" value="${escapeHtml(settingsData.digest?.toEmail || "")}" placeholder="you@company.com, manager@company.com, accounts@company.com" title="Add multiple recipients separated by commas" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; grid-column:1 / -1;" />
+        <select id="digestFrequency" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; grid-column:1 / -1;">
+          <option value="daily" ${settingsData.digest?.frequency === "daily" ? "selected" : ""}>Daily</option>
+          <option value="weekly" ${settingsData.digest?.frequency === "weekly" ? "selected" : ""}>Weekly (Monday)</option>
+        </select>
+        <input type="text" id="digestSmtpHost" value="${escapeHtml(settingsData.digest?.smtpHost || "")}" placeholder="SMTP host, e.g. smtp.gmail.com" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        <input type="number" id="digestSmtpPort" value="${settingsData.digest?.smtpPort || 587}" placeholder="Port (587)" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        <input type="text" id="digestSmtpUser" value="${escapeHtml(settingsData.digest?.smtpUser || "")}" placeholder="SMTP username / email" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; grid-column:1 / -1;" />
+        <input type="password" id="digestSmtpPass" value="${escapeHtml(settingsData.digest?.smtpPass || "")}" placeholder="SMTP password / app password" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; grid-column:1 / -1;" />
+      </div>
+
+      <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Send times (IST) — add as many as you like</label>
+      <div id="digestHoursChips" style="margin-bottom:8px;">
+        ${(Array.isArray(settingsData.digest?.hours) && settingsData.digest.hours.length ? settingsData.digest.hours : [9])
+          .slice()
+          .sort((a, b) => a - b)
+          .map(
+            (h) =>
+              `<span class="tag-chip">${h.toString().padStart(2, "0")}:00 <span class="del" onclick="removeDigestHour(${h})">×</span></span>`
+          )
+          .join("")}
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:14px;">
+        <select id="digestAddHour" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;">
+          ${Array.from({ length: 24 }, (_, h) => `<option value="${h}">${h.toString().padStart(2, "0")}:00</option>`).join("")}
+        </select>
+        <button class="small-btn" onclick="addDigestHour()">+ Add time</button>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button class="small-btn" onclick="saveDigestConfig()">Save digest settings</button>
+        <button class="small-btn" onclick="sendDigestTest()">Send test digest now</button>
+      </div>
+      ${settingsData.digest?.lastSentAt ? `<p style="margin-top:8px; font-size:11.5px;">Last sent: ${new Date(settingsData.digest.lastSentAt).toLocaleString()}</p>` : ""}
+
+    </div>
+    <div class="settings-section" data-category="digest">
+      <h3>Situation Summary (AI narrative)</h3>
+      <p>
+        A short grouped write-up ("Urgent / client escalations," "Waiting on client," etc.) — shown at the top of the digest email if that's enabled, and always available on its own page from the Tasks tab. <strong>Works whether or not the email digest itself is turned on</strong> — it's a separate toggle, reading the same open-tasks data either way. Real AI cost each time it's regenerated, logged in AI Logs like everything else.
+        ${aiConfig.narrativeGeneratedAt ? `<br>Last generated: ${new Date(aiConfig.narrativeGeneratedAt).toLocaleString()}` : ""}
+      </p>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px;">
+        <input type="checkbox" id="narrativeEnabled" ${aiConfig.narrativeEnabled ? "checked" : ""} onchange="saveNarrativeToggle(this.checked)" /> Enable the situation summary
+      </label>
+
+      <div style="margin-bottom:10px; padding:10px 12px; background:var(--paper); border-radius:8px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:4px;">
+          <input type="checkbox" id="narrativeScheduleEnabled" ${aiConfig.narrativeScheduleEnabled ? "checked" : ""} /> Also auto-refresh on its own schedule, every
+          <input type="number" id="narrativeScheduleHours" value="${aiConfig.narrativeScheduleHours || 12}" min="1" style="width:55px; padding:4px 6px; border-radius:6px; border:1px solid var(--border); font-size:12px;" /> hours
+        </label>
+        <p style="font-size:11px; color:var(--muted); margin:0;">Off by default — without this, it only updates on a real digest send or when you tap refresh on the page. A real, if small, recurring cost once enabled, independent of the digest schedule.</p>
+      </div>
+
+      <div style="margin-bottom:10px; padding:10px 12px; background:var(--paper); border-radius:8px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; margin-bottom:4px;">
+          <input type="checkbox" id="narrativeReadMessages" ${aiConfig.narrativeReadMessages ? "checked" : ""} /> Also read recent raw messages for extra context, from the last
+          <input type="number" id="narrativeMessageScopeHours" value="${aiConfig.narrativeMessageScopeHours || 48}" min="1" style="width:55px; padding:4px 6px; border-radius:6px; border:1px solid var(--border); font-size:12px;" /> hours
+        </label>
+        <p style="font-size:11px; color:var(--muted); margin:0;">Off by default — normally this reads only your clean task list. Turning this on also feeds in recent messages, but only from chats that already have at least one open task, never every group — catches things like a conversation heating up that hasn't become a task yet. A meaningfully bigger, more expensive call than the default.</p>
+      </div>
+
+      <button class="small-btn" onclick="saveNarrativeAdvancedSettings()">Save these settings</button>
+    </div>
+    <div class="settings-section" data-category="detection">
+      <h3>Detection thresholds (free)</h3>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:0 0 12px; font-weight:500;">
+        <input type="checkbox" id="freeDetectionEnabled" ${settingsData.freeDetectionEnabled !== false ? "checked" : ""} onchange="toggleFreeDetection(this.checked)" /> Enable free rule-based detection
+      </label>
+      <p style="font-size:11.5px; color:var(--muted); margin:-6px 0 14px;">
+        Turning this off disables task scoring, Mentions, and Custom Tags entirely — messages are still stored as
+        plain chat history (so the Chats view and the AI layer both keep working normally), they just never get
+        auto-classified by the free engine. Manual "Mark as task" and the AI layer are unaffected either way.
+        Re-scan history is disabled while this is off, since there'd be nothing for it to apply.
+      </p>
+      <p>Every message gets a score from several signals (action words, deadlines, requests, commitments, negation, etc.). Score at or above "Confirmed" lands straight in Tasks; at or above "Possible" but below Confirmed lands in ❓ Possible for review; below both is not flagged at all. These starting numbers came from testing against real example messages, not a guess — lower them if too much is landing in Possible/being missed, raise them if too much noise is reaching Tasks.</p>
+      <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:10px;">
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Confirmed threshold</label>
+          <input type="number" id="thresholdConfirmed" value="${settingsData.detectionThresholds?.confirmed ?? 30}" style="width:90px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Possible threshold</label>
+          <input type="number" id="thresholdPossible" value="${settingsData.detectionThresholds?.possible ?? 15}" style="width:90px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <button class="small-btn" onclick="saveThresholds()">Save thresholds</button>
+      </div>
+    </div>
+    <div class="settings-section" data-category="ai">
+      <h3>🤖 AI Task Detection (optional, paid — OpenAI)</h3>
+      <p>A second, independent layer on top of everything above — never a replacement for it. Off by default: with it off, zero API calls happen and the app behaves exactly as it does without this section existing at all. Reads new messages on a schedule (or on demand below), checks them against your currently-open tasks so it can recognize a follow-up or avoid creating a duplicate, and can either find genuinely new tasks the free system missed or add clean-language understanding onto ones it already caught. Never auto-closes a task — a possible completion always asks for confirmation first.</p>
+
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin:10px 0; font-weight:500;">
+        <input type="checkbox" id="aiEnabled" ${aiConfig.enabled ? "checked" : ""} /> Enable AI Task Detection
+      </label>
+
+      <div style="display:flex; gap:20px; flex-wrap:wrap; margin:6px 0 14px; padding:10px 12px; background:var(--paper); border-radius:8px;">
+        <label style="display:flex; align-items:center; gap:6px; font-size:12.5px;">
+          <input type="checkbox" id="aiDetectNew" ${aiConfig.detectNew ? "checked" : ""} /> 🤖 Detect new tasks
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:12.5px;">
+          <input type="checkbox" id="aiEnrichExisting" ${aiConfig.enrichExisting ? "checked" : ""} /> ✨ Enrich existing tasks
+        </label>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">OpenAI API key</label>
+        ${
+          aiConfig.apiKeySet
+            ? `<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                 <span class="tag-chip">${escapeHtml(aiConfig.apiKeyPreview)}</span>
+                 <button class="small-btn" onclick="testAiApiKey(this)">🧪 Test key</button>
+                 <button class="small-btn" onclick="removeAiApiKey()">Remove key</button>
+               </div>`
+            : `<div style="display:flex; gap:8px; flex-wrap:wrap;">
+                 <input type="password" id="aiApiKeyInput" placeholder="sk-..." style="flex:1; min-width:220px; max-width:320px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+                 <button class="small-btn" onclick="saveAiApiKey()">Save key</button>
+               </div>`
+        }
+      </div>
+
+      <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end; margin-bottom:10px;">
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Model</label>
+          <select id="aiModel" style="padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;">
+            <option value="gpt-5-nano" ${aiConfig.model === "gpt-5-nano" ? "selected" : ""}>GPT-5 nano (cheapest)</option>
+            <option value="gpt-4o-mini" ${aiConfig.model === "gpt-4o-mini" ? "selected" : ""}>GPT-4o mini</option>
+            <option value="gpt-5.4-nano" ${aiConfig.model === "gpt-5.4-nano" ? "selected" : ""}>GPT-5.4 nano</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Monthly budget (USD)</label>
+          <input type="number" id="aiBudget" value="${aiConfig.monthlyBudgetUsd}" step="0.5" min="0" style="width:100px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Warn at (% of budget)</label>
+          <input type="number" id="aiBudgetWarnPercent" value="${aiConfig.budgetWarningThresholdPercent ?? 80}" step="5" min="1" max="100" style="width:70px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">₹ per $1 (for display only)</label>
+          <input type="number" id="usdToInrRate" value="${aiConfig.usdToInrRate ?? 93}" step="0.5" min="1" style="width:80px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <button class="small-btn" onclick="saveAiGeneralConfig()">Save</button>
+      </div>
+
+      <div style="background:${aiConfig.paused ? "var(--warn-soft)" : "var(--paper)"}; border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:16px;">
+        This month: ~$${Number(aiConfig.spentThisMonthUsd || 0).toFixed(2)} (₹${(Number(aiConfig.spentThisMonthUsd || 0) * Number(aiConfig.usdToInrRate || 93)).toFixed(2)}) of $${Number(aiConfig.monthlyBudgetUsd || 0).toFixed(2)} used
+        ${aiConfig.paused ? `<br><strong style="color:var(--warn-ink);">⏸️ Paused — ${escapeHtml(aiConfig.pausedReason || "")}</strong>` : aiConfig.budgetWarningActive ? `<br><strong style="color:var(--warn-ink);">⚠️ Over ${aiConfig.budgetWarningThresholdPercent ?? 80}% of this month's budget — an email was sent when this was first crossed.</strong>` : ""}
+      </div>
+
+      <h4 style="margin:0 0 6px; font-size:13px;">Additional AI guidance (optional)</h4>
+      <p style="font-size:11.5px; color:var(--muted); margin:0 0 8px;">
+        Plain-language instructions added on top of the built-in rules — never a replacement for them. Leave blank and nothing changes from default behavior. Takes effect on the very next AI check, no rebuild needed. Use this to fold in patterns you've noticed from the 👍/👎 feedback on task cards.
+      </p>
+      <textarea id="aiPromptGuidance" placeholder='e.g. "When someone just asks a question, don&apos;t assume it&apos;s automatically a task."' style="width:100%; max-width:520px; min-height:70px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; font-family:inherit; resize:vertical; margin-bottom:8px; display:block;">${escapeHtml(aiConfig.promptGuidance || "")}</textarea>
+      <button class="small-btn" onclick="saveAiGeneralConfig()" style="margin-bottom:16px;">Save guidance</button>
+
+      <h4 style="margin:0 0 6px; font-size:13px;">🧪 Test this guidance before saving</h4>
+      <p style="font-size:11.5px; color:var(--muted); margin:0 0 8px;">
+        Runs a real (small, billed) test — the text currently in the box above, tried against a few example messages, compared side by side with today's saved behavior. Doesn't touch any real task, doesn't save anything by itself.
+      </p>
+      <textarea id="aiTestMessages" placeholder="Optional — type 1-3 example messages to test, one per line. Leave blank to test against a few of your most recent real messages instead." style="width:100%; max-width:520px; min-height:60px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; font-family:inherit; resize:vertical; margin-bottom:8px; display:block;"></textarea>
+      <button class="small-btn" onclick="testAiGuidance()" id="testGuidanceBtn">🧪 Run test</button>
+      <div id="aiGuidanceTestResults" style="margin-top:12px;"></div>
+
+      <h4 style="margin:0 0 6px; font-size:13px;">Schedule</h4>
+      <p style="font-size:11.5px; color:var(--muted); margin:0 0 10px;">All times are IST (India Standard Time), regardless of what timezone the server itself runs in. Changes apply on the very next check, no restart needed.</p>
+
+      <div style="margin-bottom:10px;">
+        <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px;">Office days</label>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            .map(
+              (d, i) =>
+                `<label style="display:flex; align-items:center; gap:4px; font-size:12px;"><input type="checkbox" class="aiOfficeDay" value="${i}" ${aiConfig.officeDays.includes(i) ? "checked" : ""} /> ${d}</label>`
+            )
+            .join("")}
+        </div>
+        <p style="font-size:11px; color:var(--muted); margin:4px 0 0;">Unchecked days use the lighter off-day schedule below instead.</p>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; max-width:640px; margin-bottom:10px;">
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Office hours start</label>
+          <select id="aiOfficeStart" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;">
+            ${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${aiConfig.officeHoursStartHour === h ? "selected" : ""}>${h.toString().padStart(2, "0")}:00</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Office hours end</label>
+          <select id="aiOfficeEnd" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;">
+            ${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${aiConfig.officeHoursEndHour === h ? "selected" : ""}>${h.toString().padStart(2, "0")}:00</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Daytime frequency (min)</label>
+          <input type="number" id="aiDaytimeFreq" value="${aiConfig.daytimeFrequencyMinutes}" min="15" step="15" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Daytime lookback (hrs)</label>
+          <input type="number" id="aiDaytimeLookback" value="${aiConfig.daytimeLookbackHours}" min="1" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Off-day frequency (min)</label>
+          <input type="number" id="aiOffDayFreq" value="${aiConfig.offDayFrequencyMinutes}" min="30" step="30" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+        <div>
+          <label style="display:block; font-size:11px; color:var(--muted); margin-bottom:4px;">Off-day lookback (hrs)</label>
+          <input type="number" id="aiOffDayLookback" value="${aiConfig.offDayLookbackHours}" min="1" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" />
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:6px;">Extra fixed passes</label>
+        ${aiConfig.extraPasses
+          .map(
+            (p, i) => `
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; font-size:12px;">
+            <label style="display:flex; align-items:center; gap:4px; min-width:150px;">
+              <input type="checkbox" class="aiPassEnabled" data-idx="${i}" ${p.enabled ? "checked" : ""} /> ${escapeHtml(p.label)}
+            </label>
+            <select class="aiPassHour" data-idx="${i}" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-size:12px;">
+              ${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${p.hour === h ? "selected" : ""}>${h.toString().padStart(2, "0")}</option>`).join("")}
+            </select>
+            :
+            <select class="aiPassMinute" data-idx="${i}" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-size:12px;">
+              ${[0, 15, 30, 45].map((m) => `<option value="${m}" ${p.minute === m ? "selected" : ""}>${m.toString().padStart(2, "0")}</option>`).join("")}
+            </select>
+            <input type="number" class="aiPassLookback" data-idx="${i}" value="${p.lookbackHours}" min="1" style="width:60px; padding:5px 8px; border-radius:6px; border:1px solid var(--border); font-size:12px;" title="Lookback hours" />
+            <span style="color:var(--muted); font-size:11px;">hrs lookback</span>
+          </div>`
+          )
+          .join("")}
+      </div>
+
+      <button class="small-btn" onclick="saveAiSchedule()">Save schedule</button>
+
+      <h4 style="margin:18px 0 8px; font-size:13px;">Last run status</h4>
+      <div style="font-size:11.5px; color:var(--muted);">
+        ${
+          Object.keys(aiConfig.lastRuns || {}).length
+            ? Object.entries(aiConfig.lastRuns)
+                .map(
+                  ([slot, r]) =>
+                    `<div style="margin-bottom:4px;"><strong>${escapeHtml(slot)}</strong> — ${r.status === "ok" ? "✅" : r.status === "running" ? "⏳" : "⚠️"} ${escapeHtml(r.status)} · ${new Date(r.at).toLocaleString()}${r.status !== "ok" && r.message ? ` · ${escapeHtml(r.message)}` : ""}</div>`
+                )
+                .join("")
+            : "No runs yet."
+        }
+      </div>
+    </div>
+    <div class="settings-section" data-category="detection">
+      <h3>Re-scan history (free)</h3>
+      <p>Re-applies your current task phrases, custom tags, and watch names to every message already stored — catches things that would now match but didn't when they first arrived (e.g. after adding a new custom tag). Never removes or changes anything you've already reviewed.</p>
+      <button class="small-btn" onclick="rescanHistory()">🔄 Re-scan all history</button>
+    </div>
+    <div class="settings-section" data-category="data">
+      <h3>Backup</h3>
+      <p>Downloads every stored task, message, setting, and directory entry as one zip file — genuinely worth doing before any update or server migration. Deliberately excludes your WhatsApp session (<code>auth_info/</code>): restoring that alongside an already-active connection elsewhere risks WhatsApp treating it as a conflict and forcing a logout, so re-link via QR after any restore instead of trying to preserve that specific piece.</p>
+      <button class="small-btn" onclick="downloadBackup()">⬇️ Download backup</button>
+    </div>
+    <div class="settings-section" data-category="data">
+      <h3>Restore</h3>
+      <p><strong>This overwrites your current tasks, messages, and settings with whatever's in the uploaded backup — anything created since that backup was taken will be lost.</strong> Worth taking a fresh backup of the current state first if you're unsure. Same WhatsApp-session exclusion as above — you'll need to re-link via QR afterward regardless of what's in the zip. No server restart needed for this to take effect, except the dashboard password and session secret specifically, which only apply on the next restart.</p>
+      <input type="file" id="restoreFileInput" accept=".zip" style="display:block; margin-bottom:8px; font-size:12.5px;" />
+      <button class="small-btn" onclick="restoreBackup()">♻️ Restore from backup</button>
+    </div>
+    <div class="settings-section" data-category="integrations">
+      <h3>API access (for Workorio or another external system)</h3>
+      <p>A dedicated key for a server to fetch tasks directly — deliberately narrow: it can only ever read from <code>/api/tasks</code> and <code>/api/counts</code>, nothing else. It can't change settings, touch staff/client directories, or do anything a leaked dashboard password could do — a real key with a real, limited blast radius if it ever leaked. Send it as <code>Authorization: Bearer &lt;key&gt;</code> on the request.</p>
+      ${
+        justGeneratedApiKey
+          ? `<div style="background:var(--warn-soft); border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+               <div style="font-size:12px; font-weight:600; color:var(--warn-ink); margin-bottom:6px;">⚠️ Copy this now — it won't be shown again after you leave this page.</div>
+               <input type="text" readonly value="${escapeHtml(justGeneratedApiKey)}" onclick="this.select()" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12px; font-family:monospace; box-sizing:border-box; background:white;" />
+             </div>`
+          : settingsData.apiKeySet
+          ? `<div style="margin-bottom:10px;"><span class="tag-chip">${escapeHtml(settingsData.apiKeyPreview)}</span></div>`
+          : '<p style="color:var(--muted); font-size:12px; margin:-6px 0 10px;">No key generated yet.</p>'
+      }
+      <div style="display:flex; gap:8px;">
+        <button class="small-btn" onclick="generateNewApiKey()">${settingsData.apiKeySet ? "🔄 Generate new key (replaces the old one)" : "+ Generate API key"}</button>
+        ${settingsData.apiKeySet ? '<button class="dismiss-btn" onclick="revokeApiKey()">Revoke</button>' : ""}
+      </div>
+    </div>
+    <div class="settings-section" data-category="integrations">
+      <h3>Webhook signing (optional)</h3>
+      <p>Signs every outgoing webhook call with HMAC-SHA256, sent as an <code>X-Signal-Signature</code> header — lets your receiver verify a request genuinely came from this Signal instance (not spoofed by anyone who discovered the webhook URL) and that the body wasn't altered in transit. Entirely optional — the webhook itself keeps working the same either way; this only adds something to verify against.</p>
+      ${
+        justGeneratedWebhookSecret
+          ? `<div style="background:var(--warn-soft); border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+               <div style="font-size:12px; font-weight:600; color:var(--warn-ink); margin-bottom:6px;">⚠️ Copy this now — it won't be shown again after you leave this page.</div>
+               <input type="text" readonly value="${escapeHtml(justGeneratedWebhookSecret)}" onclick="this.select()" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12px; font-family:monospace; box-sizing:border-box; background:white;" />
+             </div>`
+          : settingsData.webhookSecretSet
+          ? `<div style="margin-bottom:10px;"><span class="tag-chip">${escapeHtml(settingsData.webhookSecretPreview)}</span></div>`
+          : '<p style="color:var(--muted); font-size:12px; margin:-6px 0 10px;">No signing secret generated yet — webhook calls currently go out unsigned.</p>'
+      }
+      <div style="display:flex; gap:8px;">
+        <button class="small-btn" onclick="generateNewWebhookSecret()">${settingsData.webhookSecretSet ? "🔄 Generate new secret (replaces the old one)" : "+ Generate signing secret"}</button>
+        ${settingsData.webhookSecretSet ? '<button class="dismiss-btn" onclick="revokeWebhookSecret()">Revoke</button>' : ""}
+      </div>
+    </div>
+    <div class="settings-section" data-category="integrations">
+      <h3>IP allowlist for API access (optional)</h3>
+      <p>Restricts the API key to only working when called from specific IP addresses — an extra layer on top of the key itself, so even a leaked key alone wouldn't be enough. Only ever applies to API-key requests, never to your own logged-in session here — this can't lock you out of the dashboard. Leave blank for no restriction (the default).</p>
+      <textarea id="ipAllowlistInput" placeholder="One IP per line, e.g.&#10;103.21.244.5&#10;45.79.10.22" style="width:100%; max-width:400px; min-height:70px; padding:8px 10px; border-radius:6px; border:1px solid var(--border); font-size:12.5px; font-family:monospace; box-sizing:border-box; display:block; margin-bottom:8px;">${(settingsData.apiIpAllowlist || []).join("\n")}</textarea>
+      <button class="small-btn" onclick="saveIpAllowlist()">Save allowlist</button>
+    </div>
+    <div class="settings-section" data-category="integrations">
+      <h3>Webhook / API activity log</h3>
+      <p>The last 100 actual webhook attempts and API-key calls — whether each one succeeded, and why if it failed. This is what actually answers "is Workorio receiving these" without digging through server logs.</p>
+      <div id="integrationLogsBody" style="max-height:280px; overflow-y:auto; min-height:0;"></div>
+    </div>
+    <div class="settings-section" data-category="data">
+      <h3>Auto-flush old data</h3>
+      <p>Each of these is off by default (never flushes) and independent of the others — messages, closed tasks, and open tasks carry very different risk if removed carelessly. <strong>A backup (above) before turning any of these on is genuinely worth doing.</strong></p>
+
+      <div style="margin-bottom:14px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:4px;">
+          <input type="checkbox" id="retentionMessagesEnabled" ${settingsData.retention?.messageDays ? "checked" : ""} /> Delete raw chat messages older than
+          <input type="number" id="retentionMessagesDays" value="${settingsData.retention?.messageDays || 90}" min="1" style="width:60px; padding:4px 6px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" /> days
+        </label>
+        <p style="font-size:11px; color:var(--muted); margin:0 0 4px;">Just the raw context store — doesn't affect tasks at all.</p>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:4px;">
+          <input type="checkbox" id="retentionClosedEnabled" ${settingsData.retention?.closedTaskDays ? "checked" : ""} /> Delete <b>closed</b> (done/dismissed) tasks older than
+          <input type="number" id="retentionClosedDays" value="${settingsData.retention?.closedTaskDays || 90}" min="1" style="width:60px; padding:4px 6px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" /> days
+        </label>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:4px;">
+          <input type="checkbox" id="retentionOpenEnabled" ${settingsData.retention?.openTaskDays ? "checked" : ""} /> Also delete <b>open</b> (still unresolved) tasks older than
+          <input type="number" id="retentionOpenDays" value="${settingsData.retention?.openTaskDays || 90}" min="1" style="width:60px; padding:4px 6px; border-radius:6px; border:1px solid var(--border); font-size:12.5px;" /> days
+        </label>
+        <p style="font-size:11px; color:var(--muted); margin:0 0 4px;">Use this if Workorio, not Signal, is your actual source of truth for whether something's finished — otherwise leave this one off, since an open task disappearing here could mean losing track of it entirely.</p>
+      </div>
+
+      <button class="small-btn" onclick="saveRetentionSettings()">Save auto-flush settings</button>
+    </div>
+    <div style="text-align:center; padding:16px 0; font-size:11px; color:var(--muted);" id="versionLine"></div>`;
+
+  // Only the currently-open category's sections should actually show —
+  // rather than build the full markup then hide sections via a DOM
+  // pass every single poll (which used to run unconditionally, along
+  // with re-prepending a fresh back-bar element each time — the actual
+  // cause of the flicker on every category page), the back bar and a
+  // per-category CSS rule are folded directly into the ONE string being
+  // compared below, so an unchanged poll skips all of this, exactly
+  // like every other view already does via setListHtmlPreservingScroll.
+  const categoryLabels = { detection: "Detection", ai: "AI Task Detection", directories: "Directories", integrations: "Integrations", digest: "Digest & Situation Summary", data: "Data & Backup" };
+  const backBarHtml = `<div style="padding: 12px 16px 0;"><button class="small-btn" onclick="closeSettingsCategory()">← Back to Settings</button> <span style="font-weight:600; margin-left:8px;">${categoryLabels[settingsActiveCategory] || ""}</span></div>`;
+  const hideOthersCss = `<style>#settingsBody .settings-section{display:none;}#settingsBody .settings-section[data-category="${settingsActiveCategory}"]{display:block;}</style>`;
+  const fullHtml = hideOthersCss + backBarHtml + categorySectionsHtml;
+
+  if (lastRenderedHtml.get(body) !== fullHtml) {
+    const savedScrollTop = body.scrollTop;
+    lastRenderedHtml.set(body, fullHtml);
+    body.innerHTML = fullHtml;
+    body.scrollTop = savedScrollTop;
+  }
+
+  loadServerTime();
+  loadVersionLine();
+  loadIntegrationLogsSection();
+}
+
+function renderSettingsMenuHtml() {
+  const counts = {
+    ai: settingsData.aiConfig?.enabled ? "on" : "off",
+    integrations: settingsData.webhookUrl || settingsData.apiKeySet ? "configured" : "not set up",
+    digest: settingsData.digest?.enabled ? "on" : "off",
+  };
+  const row = (category, icon, label, sub) => `
+    <button class="small-btn" style="display:flex; justify-content:space-between; align-items:center; width:100%; max-width:420px; padding:14px 16px; margin-bottom:8px; text-align:left;" onclick="openSettingsCategory('${category}')">
+      <span>${icon} ${label}</span>
+      <span style="color:var(--muted); font-size:11.5px;">${sub} →</span>
+    </button>`;
+  return `
+    <div class="settings-section">
+      <h3>Settings</h3>
+      <p>Pick a category to configure — each opens its own focused page.</p>
+      ${row("detection", "🔍", "Detection", "watch names, tags, thresholds")}
+      ${row("ai", "🤖", "AI Task Detection", counts.ai)}
+      ${row("directories", "👥", "Directories", `${staffData.length} staff, ${clientsData.length} clients`)}
+      ${row("integrations", "🔗", "Integrations", counts.integrations)}
+      ${row("digest", "📧", "Digest & Situation Summary", counts.digest)}
+      ${row("data", "💾", "Data & Backup", "backup, restore, auto-flush")}
+    </div>
+    <div style="text-align:center; padding:16px 0; font-size:11px; color:var(--muted);" id="versionLine"></div>`;
+}
+
+function openSettingsCategory(category) {
+  settingsActiveCategory = category;
+  loadSettingsView();
+}
+
+function closeSettingsCategory() {
+  settingsActiveCategory = null;
+  loadSettingsView();
+}
+
+async function loadVersionLine() {
+  const el = document.getElementById("versionLine");
+  if (!el) return;
+  try {
+    const v = await fetchJSON("/api/version");
+    el.textContent = `Build ${v.number} — ${v.date}`;
+  } catch {
+    el.textContent = "";
+  }
+}
+
+async function toggleFreeDetection(enabled) {
+  try {
+    await fetchJSON("/api/settings/free-detection", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled }),
+    });
+  } catch (err) {
+    alert("Failed: " + err.message);
+    loadSettingsView(); // revert the checkbox visually if the save failed
+  }
+}
+
+async function saveThresholds() {
+  const confirmed = Number(document.getElementById("thresholdConfirmed")?.value);
+  const possible = Number(document.getElementById("thresholdPossible")?.value);
+  try {
+    await fetchJSON("/api/settings/thresholds", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmed, possible }),
+    });
+    alert("Thresholds saved.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+// ---------------------------------------------------------------------
+// AI Task Detection settings
+// ---------------------------------------------------------------------
+
+async function saveAiApiKey() {
+  const key = document.getElementById("aiApiKeyInput")?.value.trim();
+  if (!key) {
+    alert("Paste your OpenAI API key first.");
+    return;
+  }
+  try {
+    await fetchJSON("/api/ai/api-key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: key }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed to save key: " + err.message);
+  }
+}
+
+async function removeAiApiKey() {
+  if (!confirm("Remove the OpenAI API key? This also turns AI Task Detection off, since it can't run without one.")) return;
+  try {
+    await fetchJSON("/api/ai/api-key", { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function testAiApiKey(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Testing…"; }
+  try {
+    const result = await fetchJSON("/api/ai/api-key/test", { method: "POST" });
+    if (result.ok) {
+      alert("✅ Key is valid and working.");
+    } else {
+      alert(`❌ Key check failed: ${result.error || result.message || "unknown error"}`);
+    }
+  } catch (err) {
+    alert("❌ Key check failed: " + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🧪 Test key"; }
+  }
+}
+
+async function saveNarrativeToggle(enabled) {
+  try {
+    await fetchJSON("/api/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ narrativeEnabled: enabled }),
+    });
+  } catch (err) {
+    alert("Failed: " + err.message);
+    loadSettingsView(); // revert the checkbox visually if the save failed
+  }
+}
+
+async function saveNarrativeAdvancedSettings() {
+  const narrativeScheduleEnabled = document.getElementById("narrativeScheduleEnabled")?.checked;
+  const narrativeScheduleHours = Number(document.getElementById("narrativeScheduleHours")?.value) || 12;
+  const narrativeReadMessages = document.getElementById("narrativeReadMessages")?.checked;
+  const narrativeMessageScopeHours = Number(document.getElementById("narrativeMessageScopeHours")?.value) || 48;
+  try {
+    await fetchJSON("/api/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ narrativeScheduleEnabled, narrativeScheduleHours, narrativeReadMessages, narrativeMessageScopeHours }),
+    });
+    alert("Saved.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+function openNarrativePage() {
+  selectView("narrative");
+}
+
+async function saveAiGeneralConfig() {
+  const enabled = document.getElementById("aiEnabled")?.checked;
+  const detectNew = document.getElementById("aiDetectNew")?.checked;
+  const enrichExisting = document.getElementById("aiEnrichExisting")?.checked;
+  const model = document.getElementById("aiModel")?.value;
+  const monthlyBudgetUsd = Number(document.getElementById("aiBudget")?.value);
+  const budgetWarningThresholdPercent = Number(document.getElementById("aiBudgetWarnPercent")?.value) || 80;
+  const usdToInrRate = Number(document.getElementById("usdToInrRate")?.value) || 93;
+  const promptGuidance = document.getElementById("aiPromptGuidance")?.value || "";
+  try {
+    await fetchJSON("/api/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled, detectNew, enrichExisting, model, monthlyBudgetUsd, budgetWarningThresholdPercent, usdToInrRate, promptGuidance }),
+    });
+    alert("AI settings saved.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function testAiGuidance() {
+  const btn = document.getElementById("testGuidanceBtn");
+  const resultsEl = document.getElementById("aiGuidanceTestResults");
+  const draftGuidance = document.getElementById("aiPromptGuidance")?.value || "";
+  const customTestMessages = document.getElementById("aiTestMessages")?.value || "";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "🧪 Running…";
+  }
+  if (resultsEl) resultsEl.innerHTML = "";
+
+  try {
+    const r = await fetchJSON("/api/ai/preview-prompt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draftGuidance, customTestMessages }),
+    });
+    if (resultsEl) {
+      resultsEl.innerHTML = `
+        <div style="background:var(--paper); border-radius:8px; padding:10px 12px; font-size:12px;">
+          <div style="margin-bottom:8px; color:var(--muted);">Cost of this test: ~$${r.cost.toFixed(5)}</div>
+          ${r.comparison
+            .map(
+              (c) => `
+            <div style="padding:6px 0; border-bottom:1px solid var(--border);">
+              <div style="margin-bottom:3px;">"${escapeHtml(c.message_text)}"</div>
+              <div style="color:var(--muted);">
+                Today: <strong>${escapeHtml(c.baseline_decision)}</strong>
+                → With new guidance: <strong style="${c.changed ? "color:var(--accent-ink); background:var(--accent-soft); padding:1px 5px; border-radius:4px;" : ""}">${escapeHtml(c.draft_decision)}</strong>
+                ${c.changed ? " ⚡ changed" : ""}
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>`;
+    }
+  } catch (err) {
+    if (resultsEl) resultsEl.innerHTML = `<div style="color:var(--danger); font-size:12.5px;">Test failed: ${escapeHtml(err.message)}</div>`;
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "🧪 Run test";
+  }
+}
+
+async function saveAiSchedule() {
+  const officeDays = Array.from(document.querySelectorAll(".aiOfficeDay:checked")).map((el) => Number(el.value));
+  const officeHoursStartHour = Number(document.getElementById("aiOfficeStart")?.value);
+  const officeHoursEndHour = Number(document.getElementById("aiOfficeEnd")?.value);
+  const daytimeFrequencyMinutes = Number(document.getElementById("aiDaytimeFreq")?.value);
+  const daytimeLookbackHours = Number(document.getElementById("aiDaytimeLookback")?.value);
+  const offDayFrequencyMinutes = Number(document.getElementById("aiOffDayFreq")?.value);
+  const offDayLookbackHours = Number(document.getElementById("aiOffDayLookback")?.value);
+
+  const extraPasses = Array.from(document.querySelectorAll(".aiPassEnabled")).map((el) => {
+    const idx = el.dataset.idx;
+    return {
+      id: currentAiExtraPassIds[idx],
+      label: currentAiExtraPassLabels[idx],
+      enabled: el.checked,
+      hour: Number(document.querySelector(`.aiPassHour[data-idx="${idx}"]`)?.value),
+      minute: Number(document.querySelector(`.aiPassMinute[data-idx="${idx}"]`)?.value),
+      lookbackHours: Number(document.querySelector(`.aiPassLookback[data-idx="${idx}"]`)?.value),
+    };
+  });
+
+  try {
+    await fetchJSON("/api/ai/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        officeDays,
+        officeHoursStartHour,
+        officeHoursEndHour,
+        daytimeFrequencyMinutes,
+        daytimeLookbackHours,
+        offDayFrequencyMinutes,
+        offDayLookbackHours,
+        extraPasses,
+      }),
+    });
+    alert("Schedule saved — takes effect on the next check, no restart needed.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+function formatRelativeTime(isoString) {
+  const diffMs = Date.now() - new Date(isoString).getTime();
+  const mins = Math.round(diffMs / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min${mins === 1 ? "" : "s"} ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+function formatRelativeTimeUntil(isoString) {
+  const diffMs = new Date(isoString).getTime() - Date.now();
+  if (diffMs <= 0) return "any moment now";
+  const mins = Math.round(diffMs / 60000);
+  if (mins < 1) return "any moment now";
+  if (mins < 60) return `in ${mins} min${mins === 1 ? "" : "s"}`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+  const days = Math.round(hours / 24);
+  return `in ${days} day${days === 1 ? "" : "s"}`;
+}
+
+// Shows the most recent AI check across every scheduled slot (or a
+// manual run), right on the Tasks page — not just buried in Settings —
+// so it's visible at a glance whether AI detection is actually running
+// and when it last did.
+async function loadLastAiCheckLine() {
+  const el = document.getElementById("lastAiCheckLine");
+  if (!el) return;
+  try {
+    const config = await fetchJSON("/api/ai/config");
+    if (!config.enabled) {
+      el.textContent = "🤖 AI Task Detection is off.";
+      return;
+    }
+    const nextText = config.nextCheck ? ` · 🕐 Next check: ${formatRelativeTimeUntil(config.nextCheck)}` : "";
+    const runs = Object.values(config.lastRuns || {});
+    if (!runs.length) {
+      el.textContent = `🤖 AI Task Detection is on — no checks have run yet.${nextText}`;
+      return;
+    }
+    const mostRecent = runs.reduce((latest, r) => (!latest || new Date(r.at) > new Date(latest.at) ? r : latest), null);
+    const statusIcon = mostRecent.status === "ok" ? "✅" : mostRecent.status === "running" ? "⏳" : "⚠️";
+    el.textContent = `🤖 Last AI check: ${formatRelativeTime(mostRecent.at)} ${statusIcon}${nextText}`;
+  } catch {
+    el.textContent = "";
+  }
+}
+
+async function loadServerTime() {
+  const el = document.getElementById("serverTimeLine");
+  if (!el) return;
+  try {
+    const t = await fetchJSON("/api/server-time");
+    el.textContent = `Server time zone: ${t.timezone} — current server time: ${t.hour.toString().padStart(2, "0")}:${new Date(t.iso).getMinutes().toString().padStart(2, "0")}. The hour you pick below is checked against this clock, not your own device's.`;
+  } catch {
+    el.textContent = "Couldn't check server time.";
+  }
+}
+
+async function saveDigestConfig() {
+  const config = {
+    enabled: document.getElementById("digestEnabled")?.checked || false,
+    toEmail: document.getElementById("digestToEmail")?.value || "",
+    frequency: document.getElementById("digestFrequency")?.value || "daily",
+    smtpHost: document.getElementById("digestSmtpHost")?.value || "",
+    smtpPort: Number(document.getElementById("digestSmtpPort")?.value || 587),
+    smtpUser: document.getElementById("digestSmtpUser")?.value || "",
+    smtpPass: document.getElementById("digestSmtpPass")?.value || "",
+  };
+  try {
+    await fetchJSON("/api/settings/digest", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    });
+    alert("Digest settings saved.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function addDigestHour() {
+  const hour = Number(document.getElementById("digestAddHour")?.value);
+  const current = Array.isArray(settingsData.digest?.hours) && settingsData.digest.hours.length ? settingsData.digest.hours : [9];
+  if (current.includes(hour)) return; // already configured, nothing to do
+  try {
+    await fetchJSON("/api/settings/digest", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hours: [...current, hour] }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function removeDigestHour(hour) {
+  const current = Array.isArray(settingsData.digest?.hours) && settingsData.digest.hours.length ? settingsData.digest.hours : [9];
+  const updated = current.filter((h) => h !== hour);
+  if (!updated.length) {
+    alert("Keep at least one send time — or just uncheck \"Enable digest emails\" instead if you want it off entirely.");
+    return;
+  }
+  try {
+    await fetchJSON("/api/settings/digest", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hours: updated }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function sendDigestTest() {
+  try {
+    const result = await fetchJSON("/api/digest/send-now", { method: "POST" });
+    alert(`Sent — ${result.taskCount} open task(s) included.`);
+    loadSettingsView();
+  } catch (err) {
+    alert("Couldn't send: " + err.message);
+  }
+}
+
+async function sendTestWebhookNow() {
+  try {
+    const result = await fetchJSON("/api/webhook/test", { method: "POST" });
+    if (result.ok) {
+      alert(`Success — your receiver responded with HTTP ${result.status}.`);
+    } else if (result.status) {
+      alert(`Reached the URL, but it responded with HTTP ${result.status} — check your receiver.`);
+    } else {
+      alert(`Couldn't reach that URL at all: ${result.error}`);
+    }
+  } catch (err) {
+    alert("Couldn't send: " + err.message);
+  }
+}
+
+async function rescanHistory() {
+  if (!confirm("Re-scan all stored messages with current rules? This may take a moment for large histories.")) return;
+  try {
+    const r = await fetchJSON("/api/rescan", { method: "POST" });
+    alert(
+      `Scanned ${r.totalScanned} messages.\n\nNew tasks found: ${r.newTaskCount}\nNew tags applied: ${r.newTagCount}\nNew mentions found: ${r.newMentionCount}`
+    );
+    if (currentView === "tasks") loadTasks();
+  } catch (err) {
+    alert("Rescan failed: " + err.message);
+  }
+}
+
+function downloadBackup() {
+  // A same-origin navigation, not a fetch — this correctly includes the
+  // session cookie automatically, and the server's Content-Disposition
+  // header triggers a real download rather than navigating away from
+  // the dashboard.
+  window.location.href = "/api/backup";
+}
+
+async function restoreBackup() {
+  const fileInput = document.getElementById("restoreFileInput");
+  const file = fileInput?.files?.[0];
+  if (!file) {
+    alert("Choose a backup zip file first.");
+    return;
+  }
+  if (!confirm("This overwrites your current tasks, messages, and settings with what's in this backup. Anything created since that backup was taken will be lost. Continue?")) {
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("backup", file);
+
+  try {
+    const res = await fetch("/api/restore", { method: "POST", body: formData });
+    const result = await res.json();
+    if (!res.ok) {
+      alert("Restore failed: " + (result.error || "unknown error"));
+      return;
+    }
+    let msg = `Restored ${result.restoredFiles.length} file(s): ${result.restoredFiles.join(", ")}.`;
+    if (result.skippedFiles.length) {
+      msg += `\n\nSkipped (never restored, by design): ${result.skippedFiles.join(", ")}.`;
+    }
+    msg += "\n\nRe-link WhatsApp via QR if needed.";
+    if (result.needsRestartForFullEffect) {
+      msg += "\n\nThe dashboard password and/or session secret were restored — those specifically only take effect after a restart.";
+    }
+    alert(msg);
+    fileInput.value = "";
+    loadSettingsView();
+  } catch (err) {
+    alert("Restore failed: " + err.message);
+  }
+}
+
+async function generateNewApiKey() {
+  if (settingsData.apiKeySet && !confirm("This replaces the existing key — anything still using the old one will stop working immediately. Continue?")) return;
+  try {
+    const r = await fetchJSON("/api/settings/api-key/generate", { method: "POST" });
+    justGeneratedApiKey = r.apiKey; // shown in full exactly once, on this next render only
+    await loadSettingsView();
+    justGeneratedApiKey = null; // cleared immediately after — any later re-render (from any other action) won't show it again, matching "never sent to the browser again after this"
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function revokeApiKey() {
+  if (!confirm("Revoke the API key? Anything currently using it will stop working immediately.")) return;
+  try {
+    await fetchJSON("/api/settings/api-key", { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function generateNewWebhookSecret() {
+  if (settingsData.webhookSecretSet && !confirm("This replaces the existing signing secret — your receiver's verification will break until it's updated with the new one. Continue?")) return;
+  try {
+    const r = await fetchJSON("/api/settings/webhook-secret/generate", { method: "POST" });
+    justGeneratedWebhookSecret = r.webhookSecret;
+    await loadSettingsView();
+    justGeneratedWebhookSecret = null;
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function revokeWebhookSecret() {
+  if (!confirm("Revoke the signing secret? Webhook calls will go out unsigned from then on.")) return;
+  try {
+    await fetchJSON("/api/settings/webhook-secret", { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function saveIpAllowlist() {
+  const raw = document.getElementById("ipAllowlistInput")?.value || "";
+  const ips = raw.split("\n").map((s) => s.trim()).filter(Boolean);
+  try {
+    await fetchJSON("/api/settings/ip-allowlist", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ips }),
+    });
+    alert(ips.length ? `Allowlist saved — ${ips.length} IP${ips.length === 1 ? "" : "s"} allowed.` : "Allowlist cleared — no IP restriction.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function loadIntegrationLogsSection() {
+  const el = document.getElementById("integrationLogsBody");
+  if (!el) return;
+  let logs = [];
+  try {
+    logs = await fetchJSON("/api/integration-logs");
+  } catch {
+    el.innerHTML = '<div style="font-size:12px; color:var(--muted);">Couldn\'t load.</div>';
+    return;
+  }
+  if (!logs.length) {
+    el.innerHTML = '<div style="font-size:12px; color:var(--muted);">No activity yet.</div>';
+    return;
+  }
+  el.innerHTML = logs
+    .map((l) => {
+      const icon = l.status === "ok" ? "✅" : "⚠️";
+      const typeLabel = l.type === "webhook" ? "Webhook" : "API";
+      return `<div style="padding:5px 0; border-top:1px solid var(--border); font-size:12px;">
+        ${icon} <strong>${typeLabel}</strong> · ${escapeHtml(l.event)} · ${new Date(l.at).toLocaleString()}
+        ${l.detail ? `<span style="color:var(--muted);"> — ${escapeHtml(l.detail)}</span>` : ""}
+      </div>`;
+    })
+    .join("");
+}
+
+async function saveRetentionSettings() {
+  const messageDays = document.getElementById("retentionMessagesEnabled")?.checked ? Number(document.getElementById("retentionMessagesDays")?.value) || 90 : null;
+  const closedTaskDays = document.getElementById("retentionClosedEnabled")?.checked ? Number(document.getElementById("retentionClosedDays")?.value) || 90 : null;
+  const openTaskDays = document.getElementById("retentionOpenEnabled")?.checked ? Number(document.getElementById("retentionOpenDays")?.value) || 90 : null;
+  try {
+    await fetchJSON("/api/settings/retention", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageDays, closedTaskDays, openTaskDays }),
+    });
+    alert("Auto-flush settings saved.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function runAiCheckNow() {
+  const btn = document.getElementById("runAiNowBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "🤖 Running…";
+  }
+  try {
+    const r = await fetchJSON("/api/ai/run-now", { method: "POST" });
+    if (r.skipped) {
+      alert(`AI check didn't run: ${r.skipped}`);
+    } else {
+      alert(
+        `AI check complete.\n\n` +
+          `Chats checked: ${r.chatsProcessed} (${r.chatsSkipped} had nothing new)\n` +
+          `New tasks found: ${r.tasksCreated}\n` +
+          `Tasks enriched: ${r.tasksEnriched}\n` +
+          `Follow-ups matched: ${r.followupsMatched}\n` +
+          `Flagged as possibly done: ${r.looksDoneFlagged}\n` +
+          `Estimated cost: $${(r.cost || 0).toFixed(4)}` +
+          (r.errors?.length ? `\n\n⚠️ ${r.errors.length} chat(s) had errors — see Settings for detail.` : "")
+      );
+    }
+    if (currentView === "tasks") loadTasks();
+  } catch (err) {
+    alert("Couldn't run AI check: " + err.message);
+  }
+  startAiCooldownCountdown();
+}
+
+// Reflects the same 2-minute server-side cooldown visually, so the
+// button clearly shows why it's disabled instead of just silently
+// failing on a second click.
+function startAiCooldownCountdown() {
+  const btn = document.getElementById("runAiNowBtn");
+  if (!btn) return;
+  let secondsLeft = 120;
+  btn.disabled = true;
+  const tick = () => {
+    if (secondsLeft <= 0) {
+      btn.disabled = false;
+      btn.textContent = "🤖 Run AI Check Now";
+      return;
+    }
+    btn.textContent = `🤖 Wait ${secondsLeft}s…`;
+    secondsLeft--;
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+async function saveWebhookUrl() {
+  const url = document.getElementById("webhookInput")?.value || "";
+  try {
+    await fetchJSON("/api/settings/webhook", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    alert(url ? "Webhook saved." : "Webhook cleared — no longer sending.");
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function addWatchName() {
+  const name = prompt("Watch name (e.g. your name, or a colleague's):");
+  if (!name || !name.trim()) return;
+  const updated = [...settingsData.watchNames, name.trim()];
+  try {
+    await fetchJSON("/api/settings/watch-names", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: updated }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function removeWatchName(name) {
+  const updated = settingsData.watchNames.filter((n) => n !== name);
+  try {
+    await fetchJSON("/api/settings/watch-names", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: updated }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function editWatchName(oldName) {
+  const newName = prompt("Edit watch name:", oldName);
+  if (newName === null) return; // cancelled
+  const trimmed = newName.trim();
+  if (!trimmed || trimmed === oldName) return;
+  const updated = settingsData.watchNames.map((n) => (n === oldName ? trimmed : n));
+  try {
+    await fetchJSON("/api/settings/watch-names", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ names: updated }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function addCustomTag() {
+  const label = prompt('Tag label (e.g. "Invoice"):');
+  if (!label || !label.trim()) return;
+  const kw = prompt('Keywords, comma-separated (e.g. "invoice, gst, payment due"):');
+  if (!kw || !kw.trim()) return;
+  const keywords = kw.split(",").map((k) => k.trim()).filter(Boolean);
+  try {
+    await fetchJSON("/api/settings/custom-tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: label.trim(), keywords }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function editCustomTag(id, currentLabel, currentKeywordsCsv) {
+  const label = prompt("Edit tag label:", currentLabel);
+  if (label === null) return;
+  if (!label.trim()) return;
+  const kw = prompt("Edit keywords, comma-separated:", currentKeywordsCsv);
+  if (kw === null) return;
+  const keywords = kw.split(",").map((k) => k.trim()).filter(Boolean);
+  if (!keywords.length) {
+    alert("Add at least one keyword.");
+    return;
+  }
+  try {
+    await fetchJSON(`/api/settings/custom-tags/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ label: label.trim(), keywords }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function removeCustomTag(id) {
+  if (!confirm("Delete this tag rule?")) return;
+  try {
+    await fetchJSON(`/api/settings/custom-tags/${id}`, { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+function openStaffManagePage() {
+  settingsShowingStaffPage = true;
+  loadSettingsView();
+}
+
+function closeStaffManagePage() {
+  settingsShowingStaffPage = false;
+  loadSettingsView();
+}
+
+function renderStaffManagePage(body) {
+  const staffRows =
+    staffData
+      .map(
+        (s) => `
+      <div class="task-card" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <div class="task-text" style="margin-bottom:2px;">${escapeHtml(s.name)}</div>
+          <div style="font-size:11.5px; color:var(--muted);">${s.role ? escapeHtml(s.role) + " · " : ""}${s.phone ? escapeHtml(s.phone) : "No phone on file"}</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="assign-btn" onclick="editStaffMemberPrompt('${s.id}', '${escapeHtml(s.name).replace(/'/g, "\\'")}', '${escapeHtml(s.phone || "").replace(/'/g, "\\'")}', '${escapeHtml(s.role || "").replace(/'/g, "\\'")}')">Edit</button>
+          <button class="dismiss-btn" onclick="removeStaffMember('${s.id}')">Delete</button>
+        </div>
+      </div>`
+      )
+      .join("") || '<div style="color:var(--muted); font-size:12.5px;">No staff added yet.</div>';
+
+  const html = `
+    <div class="settings-section">
+      <button class="small-btn" onclick="closeStaffManagePage()">← Back to Directories</button>
+      <h3 style="margin-top:14px;">Staff directory (${staffData.length})</h3>
+      <p>Add your team once — pick from this list when assigning tasks instead of typing name and phone each time. Also sharpens auto-detected assignees: if a mentioned person's number matches someone here, their name from this list is used instead of their raw WhatsApp display name. When AI Task Detection is on, this list is also shared with it — but only for messages that already look like they contain an unresolved mention, not on every call.</p>
+      ${staffRows}
+      <button class="small-btn" onclick="addStaffMemberPrompt()" style="margin-top:6px;">+ Add staff member</button>
+    </div>`;
+  if (lastRenderedHtml.get(body) !== html) {
+    lastRenderedHtml.set(body, html);
+    body.innerHTML = html;
+  }
+}
+
+async function editStaffMemberPrompt(id, currentName, currentPhone, currentRole) {
+  const name = prompt("Edit name:", currentName);
+  if (name === null) return;
+  if (!name.trim()) return;
+  const phone = prompt("Edit phone:", currentPhone);
+  if (phone === null) return;
+  const role = prompt("Edit role:", currentRole);
+  if (role === null) return;
+  try {
+    await fetchJSON(`/api/staff/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), phone: phone.trim(), role: role.trim() }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+function openClientsManagePage() {
+  settingsShowingClientsPage = true;
+  loadSettingsView();
+}
+
+function closeClientsManagePage() {
+  settingsShowingClientsPage = false;
+  loadSettingsView();
+}
+
+function renderClientsManagePage(body) {
+  // Grouped by company for display only — still simple flat records
+  // underneath, no separate linked "companies" entity. Contacts with no
+  // company land in their own "No company" group rather than being hidden.
+  const groups = new Map();
+  for (const c of clientsData) {
+    const key = c.company || "No company";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(c);
+  }
+  const sortedGroupNames = Array.from(groups.keys()).sort((a, b) => (a === "No company" ? 1 : b === "No company" ? -1 : a.localeCompare(b)));
+
+  const groupsHtml = sortedGroupNames
+    .map((groupName) => {
+      const rows = groups
+        .get(groupName)
+        .map(
+          (c) => `
+        <div class="task-card" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div class="task-text" style="margin-bottom:2px;">${escapeHtml(c.name)}</div>
+            <div style="font-size:11.5px; color:var(--muted);">${c.phone ? escapeHtml(c.phone) : "No phone on file"}</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="assign-btn" onclick="editClientPrompt('${c.id}', '${escapeHtml(c.name).replace(/'/g, "\\'")}', '${escapeHtml(c.phone || "").replace(/'/g, "\\'")}', '${escapeHtml(c.company || "").replace(/'/g, "\\'")}')">Edit</button>
+            <button class="dismiss-btn" onclick="removeClient('${c.id}')">Delete</button>
+          </div>
+        </div>`
+        )
+        .join("");
+      return `<div style="margin-bottom:14px;"><div style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:6px;">${escapeHtml(groupName)}</div>${rows}</div>`;
+    })
+    .join("");
+
+  const html = `
+    <div class="settings-section">
+      <button class="small-btn" onclick="closeClientsManagePage()">← Back to Directories</button>
+      <h3 style="margin-top:14px;">Client directory (${clientsData.length})</h3>
+      <p>Curates who's actually asking for something — the "requested by" counterpart to Staff's "assigned to". When AI Task Detection is on, this list is shared with it the same conditional way Staff is — only for messages that already look like they contain an unresolved mention, not on every call.</p>
+      ${groupsHtml || '<div style="color:var(--muted); font-size:12.5px;">No clients added yet.</div>'}
+      <button class="small-btn" onclick="addClientPrompt()" style="margin-top:6px;">+ Add client</button>
+    </div>`;
+  if (lastRenderedHtml.get(body) !== html) {
+    lastRenderedHtml.set(body, html);
+    body.innerHTML = html;
+  }
+}
+
+let clientModalEditId = null; // null while adding a new client; set to an id while editing an existing one
+
+async function addClientPrompt() {
+  clientModalEditId = null;
+  await openClientModal({ name: "", phone: "", company: "" });
+}
+
+async function editClientPrompt(id, currentName, currentPhone, currentCompany) {
+  clientModalEditId = id;
+  await openClientModal({ name: currentName, phone: currentPhone, company: currentCompany });
+}
+
+async function openClientModal(values) {
+  let companies = [];
+  try {
+    companies = await fetchJSON("/api/clients/companies");
+  } catch {}
+
+  let overlay = document.getElementById("clientModalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "clientModalOverlay";
+    overlay.className = "modal-overlay";
+    document.body.appendChild(overlay);
+  }
+  overlay.innerHTML = `
+    <div class="modal" style="text-align:left; width:300px;">
+      <h2 style="text-align:center;">${clientModalEditId ? "Edit client" : "Add client"}</h2>
+      <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:3px;">Name</label>
+      <input type="text" id="clientModalName" value="${escapeHtml(values.name)}" style="width:100%; padding:8px 10px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px; box-sizing:border-box;" />
+      <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:3px;">Phone</label>
+      <input type="text" id="clientModalPhone" value="${escapeHtml(values.phone)}" placeholder="919876543210" style="width:100%; padding:8px 10px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px; box-sizing:border-box;" />
+      <label style="display:block; font-size:11.5px; color:var(--muted); margin-bottom:3px;">Company (optional)</label>
+      <input type="text" id="clientModalCompany" value="${escapeHtml(values.company)}" list="clientCompanyOptions" placeholder="Start typing to see existing companies" style="width:100%; padding:8px 10px; margin-bottom:10px; border-radius:6px; border:1px solid var(--border); font-size:13px; box-sizing:border-box;" />
+      <datalist id="clientCompanyOptions">
+        ${companies.map((c) => `<option value="${escapeHtml(c)}"></option>`).join("")}
+      </datalist>
+      <button class="small-btn" onclick="saveClientModal()" style="width:100%; margin-bottom:8px;">${clientModalEditId ? "Save changes" : "Add client"}</button>
+      <div style="text-align:center;"><button class="close-btn" onclick="closeClientModal()">Cancel</button></div>
+    </div>`;
+}
+
+function closeClientModal() {
+  const overlay = document.getElementById("clientModalOverlay");
+  if (overlay) overlay.remove();
+  clientModalEditId = null;
+}
+
+async function saveClientModal() {
+  const name = document.getElementById("clientModalName")?.value.trim();
+  const phone = document.getElementById("clientModalPhone")?.value.trim();
+  const company = document.getElementById("clientModalCompany")?.value.trim();
+  if (!name) {
+    alert("Name can't be empty.");
+    return;
+  }
+  try {
+    if (clientModalEditId) {
+      await fetchJSON(`/api/clients/${clientModalEditId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, company }),
+      });
+    } else {
+      await fetchJSON("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, company }),
+      });
+    }
+    closeClientModal();
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function removeClient(id) {
+  if (!confirm("Remove this client contact?")) return;
+  try {
+    await fetchJSON(`/api/clients/${id}`, { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function addStaffMemberPrompt() {
+  const name = prompt("Staff member's name:");
+  if (!name || !name.trim()) return;
+  const phone = prompt("Phone number (digits only, e.g. 919876543210) — optional:", "");
+  if (phone === null) return;
+  const role = prompt("Role/title (optional):", "");
+  if (role === null) return;
+  try {
+    await fetchJSON("/api/staff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name.trim(), phone: phone.trim(), role: role.trim() }),
+    });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+async function removeStaffMember(id) {
+  if (!confirm("Remove this staff member from the directory?")) return;
+  try {
+    await fetchJSON(`/api/staff/${id}`, { method: "DELETE" });
+    loadSettingsView();
+  } catch (err) {
+    alert("Failed: " + err.message);
+  }
+}
+
+// The 3-second auto-refresh was replacing list content wholesale on every
+// poll, which reset scrollTop to 0 each time — anyone reading through a
+// long Tasks/Flagged/Mentions list got yanked back to the top every few
+// seconds. This preserves scroll position across that refresh.
+// Tracks the last HTML string actually written to each element (keyed by
+// the element reference itself, so it naturally goes stale when a view
+// switch replaces the element entirely — no manual reset needed). Skips
+// the DOM write completely when nothing has actually changed, not just
+// preserving scroll position when it does — a full innerHTML replacement
+// every 3-second poll, even to byte-identical content, was still tearing
+// down and recreating every node, which could show as a faint flicker
+// even with scroll position correctly restored afterward.
+const lastRenderedHtml = new WeakMap();
+
+// scrollMode: "preserve" (default) keeps the current scroll position;
+// "bottom" always scrolls to the very end — used for the live chat view,
+// and only when the caller has already determined the user was near the
+// bottom before this refresh (see loadMessages).
+function setListHtmlPreservingScroll(el, html, scrollMode = "preserve") {
+  if (!el) return;
+  if (lastRenderedHtml.get(el) === html) return; // truly unchanged — skip all DOM work
+  lastRenderedHtml.set(el, html);
+  const savedScrollTop = el.scrollTop;
+  el.innerHTML = html;
+  el.scrollTop = scrollMode === "bottom" ? el.scrollHeight : savedScrollTop;
+}
+
+async function updateCountBadges() {
+  let counts = { openTasks: 0, dueToday: 0, dueTomorrow: 0, possible: 0, mentions: 0, tags: 0, aiTouched: 0 };
+  try {
+    const params = new URLSearchParams();
+    if (activeAccountId) params.set("account_id", activeAccountId);
+    counts = await fetchJSON(`/api/counts?${params.toString()}`);
+  } catch {
+    return;
+  }
+  lastCounts = counts;
+  setBadge("badge-tasks", counts.openTasks);
+  setBadge("badge-tasks-mobile", counts.openTasks);
+
+  // Surgical label updates on the filter buttons themselves — these only
+  // exist in the DOM while the Tasks view is open, so the null checks
+  // just make this a no-op everywhere else, no full re-render needed.
+  const dueTodayBtn = document.getElementById("filterBtnDueToday");
+  if (dueTodayBtn) dueTodayBtn.textContent = `📅 Due Today${countSuffix(counts.dueToday)}`;
+  const dueTomorrowBtn = document.getElementById("filterBtnDueTomorrow");
+  if (dueTomorrowBtn) dueTomorrowBtn.textContent = `📆 Due Tomorrow${countSuffix(counts.dueTomorrow)}`;
+  const possibleBtn = document.getElementById("filterBtnPossible");
+  if (possibleBtn) possibleBtn.textContent = `❓ Possible${countSuffix(counts.possible)}`;
+  const mentionsBtn = document.getElementById("filterBtnMentions");
+  if (mentionsBtn) mentionsBtn.textContent = `🔔 Mentions${countSuffix(counts.mentions)}`;
+  const tagsBtn = document.getElementById("filterBtnTags");
+  if (tagsBtn) tagsBtn.textContent = `🏷️ Tags${countSuffix(counts.tags)}`;
+  const aiBtn = document.getElementById("filterBtnAi");
+  if (aiBtn) aiBtn.textContent = `🤖 AI${countSuffix(counts.aiTouched)}`;
+}
+
+function countSuffix(n) {
+  return n > 0 ? ` (${n})` : "";
+}
+
+function setBadge(id, count) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (count > 0) {
+    el.textContent = count > 99 ? "99+" : String(count);
+    el.style.display = "flex";
+  } else {
+    el.style.display = "none";
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str ?? "";
+  return div.innerHTML;
+}
+
+pollAccounts();
+refreshSettingsData();
+updateCountBadges();
+setInterval(() => {
+  pollAccounts();
+  updateCountBadges();
+  if (accountsData.filter((a) => a.confirmed).length) {
+    if (currentView === "chats") {
+      loadChats();
+      loadMessages();
+    } else if (currentView === "tasks") {
+      loadTasks();
+    } else if (currentView === "analytics") {
+      loadAnalytics();
+    }
+    // Settings view isn't auto-refreshed to avoid clobbering an in-progress edit.
+    // AI Logs isn't auto-refreshed either — it's a review page, not a
+    // live view; polling it every 3s would just interrupt reading/
+    // scrolling for no real benefit, since log entries don't move once written.
+  }
+}, 3000);
+
+// Registers the service worker so the app becomes installable ("Add to
+// Home Screen" on Android, "Add to Dock" on desktop Chrome). Wrapped in a
+// feature check since older browsers don't support this at all — the app
+// works completely normally without it either way, this is purely additive.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* installability is a nice-to-have, not a requirement — fail silently */
+    });
+  });
+}
+</script>
+</body>
+</html>

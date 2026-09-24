@@ -1,0 +1,11 @@
+node_modules/
+auth_info/
+messages.json
+flagged.json
+settings.json
+staff.json
+contacts.json
+accounts.json
+password.txt
+session-secret.txt
+.env
