@@ -1,4 +1,4 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason } from "@whiskeysockets/baileys";
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import pino from "pino";
 import fs from "fs";
@@ -146,8 +146,10 @@ async function startAccountSocket(id, opts = {}) {
   } = opts;
 
   const { state, saveCreds } = await useMultiFileAuthState(authDirFor(id));
+  const { version } = await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({
+    version,
     auth: state,
     logger: pino({ level: "silent" }),
   });
@@ -183,6 +185,9 @@ async function startAccountSocket(id, opts = {}) {
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+      if (lastDisconnect?.error) {
+        console.error(`[${acc.label || id}] Connection closed (status ${statusCode ?? "unknown"}):`, lastDisconnect.error.message);
+      }
       acc.qrDataUrl = null;
 
       if (isLoggedOut) {

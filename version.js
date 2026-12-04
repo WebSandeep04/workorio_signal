@@ -6,6 +6,6 @@
 // not." Bump BUILD_NUMBER by 1 and update BUILD_DATE on every zip
 // actually handed over, no matter how small the change — the point is
 // provable difference, not how big the release feels.
-// build 20 is done by sandeep
-export const BUILD_NUMBER = 20;
-export const BUILD_DATE = "2026-09-15";
+// build 21 is done by sandeep
+export const BUILD_NUMBER = 22;
+export const BUILD_DATE = "2026-12-04";

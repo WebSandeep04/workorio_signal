@@ -8,7 +8,7 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.9",
+    "@whiskeysockets/baileys": "^7.0.1",
     "archiver": "^7.0.1",
     "express": "^4.21.0",
     "express-rate-limit": "^7.5.1",
