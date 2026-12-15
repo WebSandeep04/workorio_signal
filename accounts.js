@@ -1,4 +1,20 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from "@whiskeysockets/baileys";
+import {
+  makeWASocket,
+  useMultiFileAuthState,
+  makeCacheableSignalKeyStore,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
+  Browsers,
+  normalizeMessageContent,
+  isJidGroup,
+  isJidNewsletter,
+  isJidBroadcast,
+  isJidStatusBroadcast,
+  isLidUser,
+  areJidsSameUser,
+  proto,
+} from "@whiskeysockets/baileys";
 import QRCode from "qrcode";
 import pino from "pino";
 import fs from "fs";
@@ -99,6 +115,8 @@ export async function logoutAccount(id) {
 // unless it's also logged out from there (or via logoutAccount()).
 export async function removeAccount(id) {
   const acc = accounts.get(id);
+  if (acc?.abandonTimer) clearTimeout(acc.abandonTimer);
+  if (acc?.reconnectTimer) clearTimeout(acc.reconnectTimer);
   if (acc?.sock) {
     try {
       acc.sock.end(undefined);
@@ -128,13 +146,47 @@ export function setAccountLabel(id, label) {
 }
 
 function scheduleAbandonCleanup(id) {
-  setTimeout(() => {
-    const acc = accounts.get(id);
-    if (acc && !acc.confirmed) {
+  const acc = accounts.get(id);
+  if (!acc || acc.confirmed) return;
+  if (acc.abandonTimer) clearTimeout(acc.abandonTimer);
+  acc.abandonTimer = setTimeout(() => {
+    const current = accounts.get(id);
+    if (current && !current.confirmed) {
       console.log(`[${id}] Add-number attempt never completed — cleaning up.`);
       removeAccount(id);
     }
   }, ABANDON_CLEANUP_MS);
+}
+
+let cachedWaVersion = null;
+let cachedWaVersionAt = 0;
+const VERSION_CACHE_TTL_MS = 60 * 60 * 1000;
+
+async function resolveWhatsAppVersion() {
+  if (cachedWaVersion && Date.now() - cachedWaVersionAt < VERSION_CACHE_TTL_MS) {
+    return cachedWaVersion;
+  }
+  try {
+    const waWeb = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) });
+    if (waWeb?.version && waWeb.isLatest) {
+      cachedWaVersion = waWeb.version;
+      cachedWaVersionAt = Date.now();
+      return waWeb.version;
+    }
+  } catch {
+    /* fall through to Baileys version lookup */
+  }
+  try {
+    const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
+    if (latest?.version) {
+      cachedWaVersion = latest.version;
+      cachedWaVersionAt = Date.now();
+      return latest.version;
+    }
+  } catch {
+    /* fall back to cached or undefined (Baileys default) */
+  }
+  return cachedWaVersion || undefined;
 }
 
 async function startAccountSocket(id, opts = {}) {
@@ -143,37 +195,119 @@ async function startAccountSocket(id, opts = {}) {
     labelIsCustom = false,
     phoneNumber: knownPhone = null,
     confirmed = false,
+    pairing = false,
   } = opts;
 
-  const { state, saveCreds } = await useMultiFileAuthState(authDirFor(id));
-  const { version } = await fetchLatestBaileysVersion();
-
-  const sock = makeWASocket({
-    version,
-    auth: state,
-    logger: pino({ level: "silent" }),
-  });
-
-  accounts.set(id, {
-    sock,
-    status: "connecting",
+  const existing = accounts.get(id);
+  const accEntry = existing || {
+    sock: null,
+    status: pairing ? "pairing" : "connecting",
     qrDataUrl: null,
     label: knownLabel || "New number",
     labelIsCustom,
     phoneNumber: knownPhone,
     confirmed,
+    pairing,
+    abandonTimer: null,
+    reconnectTimer: null,
+    credsSavePromise: Promise.resolve(),
+  };
+  accEntry.status = pairing ? "pairing" : "connecting";
+  accEntry.qrDataUrl = null;
+  accEntry.pairing = pairing;
+  accEntry.reconnectTimer = null;
+  accounts.set(id, accEntry);
+
+  if (!confirmed && !accEntry.abandonTimer) scheduleAbandonCleanup(id);
+
+  const { state, saveCreds } = await useMultiFileAuthState(authDirFor(id));
+  if (!accounts.has(id)) return null; // cancelled/removed while loading auth state
+
+  const version = await resolveWhatsAppVersion();
+  if (!accounts.has(id)) return null; // cancelled/removed while resolving version
+
+  const baileyLogger = pino({ level: "warn" });
+  const groupMetadataCache = new Map(); // jid -> { data, fetchedAt }
+  const GROUP_CACHE_TTL_MS = 5 * 60 * 1000;
+  const lidResolutionCache = new Map(); // normalizedLid -> { phone: string|null, checkedAt: number }
+  const LID_MISS_CACHE_TTL_MS = 15 * 60 * 1000;
+  const recentMessages = new Map(); // `${remoteJid}:${id}` -> proto.IMessage
+  const seenMessageIds = new Set(); // dedups notify/append upserts
+
+  function rememberRawMessage(msg) {
+    const keyId = msg?.key?.id;
+    const jid = msg?.key?.remoteJid;
+    if (!keyId || !jid || !msg?.message) return;
+    recentMessages.set(`${jid}:${keyId}`, msg.message);
+    if (recentMessages.size > 500) {
+      const oldestKey = recentMessages.keys().next().value;
+      recentMessages.delete(oldestKey);
+    }
+  }
+
+  async function getCachedGroupMetadata(jid) {
+    if (!jid) return undefined;
+    const entry = groupMetadataCache.get(jid);
+    if (entry && Date.now() - entry.fetchedAt < GROUP_CACHE_TTL_MS) {
+      return entry.data;
+    }
+    return undefined;
+  }
+
+  const sockConfig = {
+    browser: Browsers.macOS("Chrome"),
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, baileyLogger),
+    },
+    logger: baileyLogger,
+    keepAliveIntervalMs: 20000,
+    retryRequestDelayMs: 250,
+    syncFullHistory: false,
+    // Skip FULL and RECENT history sync so initial connection doesn't sit in
+    // AwaitingInitialSync / ev.buffer() for 20-30s holding live messages, while
+    // keeping INITIAL_BOOTSTRAP / PUSH_NAME / NON_BLOCKING_DATA for LID mappings.
+    shouldSyncHistoryMessage: ({ syncType }) =>
+      syncType !== proto.HistorySync.HistorySyncType.FULL &&
+      syncType !== proto.HistorySync.HistorySyncType.RECENT,
+    markOnlineOnConnect: true,
+    cachedGroupMetadata: getCachedGroupMetadata,
+    getMessage: async (key) => {
+      if (!key?.remoteJid || !key?.id) return undefined;
+      return recentMessages.get(`${key.remoteJid}:${key.id}`);
+    },
+  };
+  if (version) sockConfig.version = version;
+
+  const sock = makeWASocket(sockConfig);
+  accEntry.sock = sock;
+  accEntry.groupMetadataCache = groupMetadataCache;
+  accEntry.lidResolutionCache = lidResolutionCache;
+  accEntry.lidMissTtlMs = LID_MISS_CACHE_TTL_MS;
+  accEntry.rememberRawMessage = rememberRawMessage;
+
+  sock.ev.on("creds.update", () => {
+    // Chain credential writes so a 515 restart waits until creds.json is flushed
+    accEntry.credsSavePromise = accEntry.credsSavePromise
+      .then(() => saveCreds())
+      .catch((err) => console.error(`[${id}] Failed to save creds:`, err.message));
   });
 
-  if (!confirmed) scheduleAbandonCleanup(id);
-
-  sock.ev.on("creds.update", saveCreds);
-
   sock.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect, qr } = update;
+    const { connection, lastDisconnect, qr, isNewLogin } = update;
     const acc = accounts.get(id);
-    if (!acc) return;
+    if (!acc || acc.sock !== sock) return;
+
+    if (isNewLogin) {
+      // QR was scanned and pairing succeeded; Baileys will restart the socket (515) next.
+      acc.pairing = true;
+      acc.status = "pairing";
+      acc.qrDataUrl = null;
+      scheduleAbandonCleanup(id); // give the post-scan handshake a fresh window
+    }
 
     if (qr) {
+      acc.pairing = false;
       acc.status = "qr";
       try {
         acc.qrDataUrl = await QRCode.toDataURL(qr);
@@ -185,12 +319,17 @@ async function startAccountSocket(id, opts = {}) {
     if (connection === "close") {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+      const isRestartRequired = statusCode === DisconnectReason.restartRequired;
       if (lastDisconnect?.error) {
         console.error(`[${acc.label || id}] Connection closed (status ${statusCode ?? "unknown"}):`, lastDisconnect.error.message);
       }
       acc.qrDataUrl = null;
 
+      await acc.credsSavePromise;
+      if (!accounts.has(id) || acc.sock !== sock) return;
+
       if (isLoggedOut) {
+        acc.pairing = false;
         acc.status = "logged_out";
         console.log(`[${acc.label}] Logged out. Clearing session and generating a fresh QR...`);
         try {
@@ -199,35 +338,41 @@ async function startAccountSocket(id, opts = {}) {
           /* ignore */
         }
         removeFromAccountList(id);
-        setTimeout(() => startAccountSocket(id, {}), 2000);
+        acc.reconnectTimer = setTimeout(() => {
+          if (!accounts.has(id)) return;
+          startAccountSocket(id, {}).catch((err) => console.error(`[${id}] Reconnect after logout failed:`, err));
+        }, 2000);
       } else {
-        // Any other close — including the completely normal reconnect
-        // Baileys does internally right after a QR gets scanned, as part
-        // of finishing the pairing handshake with the freshly-received
-        // credentials. This used to only reconnect if the account was
-        // already "confirmed", which broke pairing outright: a brand-new
-        // number isn't confirmed until the connection reaches "open", so
-        // that exact in-progress reconnect was being treated as
-        // abandonment and never retried. Always reconnect here regardless
-        // of confirmed status — a genuinely abandoned (never-scanned) QR
-        // attempt is still caught independently by the 3-minute
-        // abandonment-cleanup timer scheduled when the account was
-        // created, so this handler doesn't need to guess.
-        acc.status = "disconnected";
-        setTimeout(
-          () =>
+        // Reconnect quickly on WhatsApp's expected post-QR 515 restartRequired,
+        // and with 3s backoff on unexpected disconnects. Retry automatically if
+        // a transient error happens before the new socket connects.
+        acc.status = isRestartRequired && acc.pairing ? "pairing" : "disconnected";
+        const delayMs = isRestartRequired ? 400 : 3000;
+        const scheduleReconnect = (waitMs) => {
+          acc.reconnectTimer = setTimeout(() => {
+            if (!accounts.has(id)) return;
             startAccountSocket(id, {
               label: acc.label,
               labelIsCustom: acc.labelIsCustom,
               phoneNumber: acc.phoneNumber,
               confirmed: acc.confirmed,
-            }),
-          3000
-        );
+              pairing: acc.pairing,
+            }).catch((err) => {
+              console.error(`[${id}] Reconnect failed, retrying in 5s:`, err.message);
+              if (accounts.has(id)) scheduleReconnect(5000);
+            });
+          }, waitMs);
+        };
+        scheduleReconnect(delayMs);
       }
     } else if (connection === "open") {
+      if (acc.abandonTimer) {
+        clearTimeout(acc.abandonTimer);
+        acc.abandonTimer = null;
+      }
       const phoneNumber = sock.user?.id?.split(":")[0] || sock.user?.id || id;
       acc.status = "connected";
+      acc.pairing = false;
       acc.qrDataUrl = null;
       acc.confirmed = true;
       acc.phoneNumber = phoneNumber;
@@ -237,15 +382,59 @@ async function startAccountSocket(id, opts = {}) {
     }
   });
 
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
-    for (const msg of messages) {
-      try {
-        await handleMessage(id, sock, msg);
-      } catch (err) {
-        console.error(`[${id}] Error handling message:`, err);
-      }
+  sock.ev.on("groups.upsert", (groups) => {
+    for (const g of groups || []) {
+      if (g?.id) groupMetadataCache.set(g.id, { data: g, fetchedAt: Date.now() });
     }
+  });
+
+  sock.ev.on("groups.update", (updates) => {
+    for (const u of updates || []) {
+      const entry = u.id ? groupMetadataCache.get(u.id) : null;
+      if (entry?.data && u.subject) entry.data.subject = u.subject;
+    }
+  });
+
+  sock.ev.on("messaging-history.set", ({ contacts }) => {
+    for (const c of contacts || []) {
+      const displayName = c.name || c.notify || c.verifiedName;
+      if (!displayName) continue;
+      if (c.phoneNumber) rememberContactName(c.phoneNumber, displayName);
+      if (c.id && !isLidUser(c.id)) rememberContactName(c.id, displayName);
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify" && type !== "append") return;
+    // Group by chat so messages within the same chat preserve order, while
+    // different chats don't wait behind a slow groupMetadata/USync call.
+    const byChat = new Map();
+    for (const msg of messages || []) {
+      const msgId = msg?.key?.id;
+      if (msgId) {
+        if (seenMessageIds.has(msgId)) continue;
+        seenMessageIds.add(msgId);
+        if (seenMessageIds.size > 5000) {
+          const oldest = seenMessageIds.values().next().value;
+          seenMessageIds.delete(oldest);
+        }
+      }
+      const chatKey = msg?.key?.remoteJid || "__unknown__";
+      if (!byChat.has(chatKey)) byChat.set(chatKey, []);
+      byChat.get(chatKey).push(msg);
+    }
+
+    await Promise.all(
+      Array.from(byChat.values()).map(async (chatMsgs) => {
+        for (const msg of chatMsgs) {
+          try {
+            await handleMessage(id, sock, msg);
+          } catch (err) {
+            console.error(`[${id}] Error handling message:`, err);
+          }
+        }
+      })
+    );
   });
 
   return sock;
@@ -271,68 +460,94 @@ function findMentionedStaffByName(text, staffList) {
 }
 
 function extractText(msg) {
-  const m = msg.message || {};
-  if (m.conversation) return { text: m.conversation, mediaType: null };
-  if (m.extendedTextMessage?.text) return { text: m.extendedTextMessage.text, mediaType: null };
-  if (m.imageMessage) return { text: m.imageMessage.caption || "", mediaType: "image" };
-  if (m.videoMessage) return { text: m.videoMessage.caption || "", mediaType: "video" };
-  if (m.documentMessage) return { text: m.documentMessage.caption || "", mediaType: "document/pdf" };
-  // A distinct WhatsApp envelope for "file sent with a caption" — the
-  // real document sits one level deeper (message.documentWithCaptionMessage
-  // .message.documentMessage) rather than carrying its own top-level
-  // caption field the way a plain documentMessage does. Missing this
-  // meant the caption text — sometimes a real instruction naming
-  // specific people, not just a filename — was silently invisible to
-  // both the free system and the AI layer, with the message falling all
-  // the way through to "[unsupported message]" instead of even being
-  // recognized as a document.
-  if (m.documentWithCaptionMessage?.message?.documentMessage) {
-    return { text: m.documentWithCaptionMessage.message.documentMessage.caption || "", mediaType: "document/pdf" };
+  if (!msg?.message) return { text: "", mediaType: null, skip: true };
+  const unwrapped = msg.message.deviceSentMessage?.message || msg.message;
+  let m = normalizeMessageContent(unwrapped) || unwrapped;
+  if (m.protocolMessage?.editedMessage) {
+    m = normalizeMessageContent(m.protocolMessage.editedMessage) || m.protocolMessage.editedMessage;
   }
-  if (m.audioMessage) return { text: "", mediaType: "audio/voice note" };
-  if (m.stickerMessage) return { text: "", mediaType: "sticker" };
-  return { text: "", mediaType: null };
+  if (!m) return { text: "", mediaType: null, skip: true };
+
+  if (m.conversation) return { text: m.conversation, mediaType: null, skip: false };
+  if (m.extendedTextMessage?.text) return { text: m.extendedTextMessage.text, mediaType: null, skip: false };
+  if (m.imageMessage) return { text: m.imageMessage.caption || "", mediaType: "image", skip: false };
+  if (m.videoMessage) return { text: m.videoMessage.caption || "", mediaType: "video", skip: false };
+  if (m.ptvMessage) return { text: m.ptvMessage.caption || "", mediaType: "video note", skip: false };
+  if (m.documentMessage) return { text: m.documentMessage.caption || "", mediaType: "document/pdf", skip: false };
+  if (m.audioMessage) return { text: "", mediaType: "audio/voice note", skip: false };
+  if (m.stickerMessage) return { text: "", mediaType: "sticker", skip: false };
+  if (m.pollCreationMessage?.name) return { text: m.pollCreationMessage.name, mediaType: "poll", skip: false };
+  if (m.pollCreationMessageV3?.name) return { text: m.pollCreationMessageV3.name, mediaType: "poll", skip: false };
+  if (m.buttonsResponseMessage?.selectedDisplayText) return { text: m.buttonsResponseMessage.selectedDisplayText, mediaType: null, skip: false };
+  if (m.listResponseMessage?.title) return { text: m.listResponseMessage.title, mediaType: null, skip: false };
+  if (m.templateButtonReplyMessage?.selectedDisplayText) return { text: m.templateButtonReplyMessage.selectedDisplayText, mediaType: null, skip: false };
+  if (m.interactiveMessage?.body?.text) return { text: m.interactiveMessage.body.text, mediaType: null, skip: false };
+  if (m.contactMessage?.displayName) return { text: m.contactMessage.displayName, mediaType: "contact", skip: false };
+  if (m.locationMessage) return { text: m.locationMessage.name || m.locationMessage.address || "", mediaType: "location", skip: false };
+
+  // Pure protocol / key-distribution / reaction packets aren't chat messages
+  if (m.protocolMessage || m.senderKeyDistributionMessage || m.reactionMessage) {
+    return { text: "", mediaType: null, skip: true };
+  }
+  return { text: "", mediaType: null, skip: false };
 }
 
 async function handleMessage(accountId, sock, msg) {
-  if (msg.key.fromMe) return;
+  const acc = accounts.get(accountId);
+  acc?.rememberRawMessage?.(msg);
 
-  const remoteJid = msg.key.remoteJid || "";
+  const remoteJid = msg.key?.remoteJid || "";
+  if (!remoteJid) return;
 
   // WhatsApp Channels (one-way broadcast posts, JIDs ending "@newsletter")
-  // and legacy broadcast lists ("@broadcast") aren't real conversations —
-  // there's no actual sender to assign a task to, and channel content is
-  // typically promotional/marketing noise, not something this app is
-  // meant to track. Skip capturing them entirely.
-  if (remoteJid.endsWith("@newsletter") || remoteJid.endsWith("@broadcast")) return;
+  // and broadcast/status feeds aren't real conversations — skip them.
+  if (isJidNewsletter(remoteJid) || isJidBroadcast(remoteJid) || isJidStatusBroadcast(remoteJid)) return;
 
-  const isGroup = remoteJid.endsWith("@g.us");
+  const { text: extractedText, mediaType, skip } = extractText(msg);
+  if (skip) return;
+  let messageText = extractedText;
 
-  let { text: messageText, mediaType } = extractText(msg);
-  const senderJid = isGroup ? msg.key.participant : remoteJid;
+  const isFromMe = !!msg.key?.fromMe;
+  const ownJid = normalizeJid(sock.user?.id || "");
+  const ownLid = normalizeJid(sock.user?.lid || "");
+  const normRemoteJid = normalizeJid(remoteJid);
+  const isSelfChat =
+    (!!ownJid && areJidsSameUser(normRemoteJid, ownJid)) ||
+    (!!ownLid && areJidsSameUser(normRemoteJid, ownLid));
 
-  // Fetch group metadata once and reuse it for both the chat name and LID
-  // resolution below, rather than fetching it twice.
+  const isGroup = isJidGroup(remoteJid);
+  const senderJid = isFromMe
+    ? (sock.user?.id || msg.key.participant || remoteJid)
+    : (isGroup ? (msg.key.participant || remoteJid) : remoteJid);
+  const senderAltJid = isFromMe
+    ? (sock.user?.lid || msg.key.participantAlt || null)
+    : (isGroup ? msg.key.participantAlt : msg.key.remoteJidAlt);
+
+  // Fetch group metadata (cached for 5 min, bounded to 4s) for chat name and LID resolution.
   let chatName = remoteJid;
   let groupMeta = null;
-  try {
-    if (isGroup) {
-      groupMeta = await sock.groupMetadata(remoteJid);
-      chatName = groupMeta.subject;
+  if (isGroup) {
+    const cached = acc?.groupMetadataCache?.get(remoteJid);
+    if (cached && Date.now() - cached.fetchedAt < 5 * 60 * 1000) {
+      groupMeta = cached.data;
+    } else {
+      try {
+        groupMeta = await Promise.race([
+          sock.groupMetadata(remoteJid),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("groupMetadata timeout")), 4000)),
+        ]);
+        acc?.groupMetadataCache?.set(remoteJid, { data: groupMeta, fetchedAt: Date.now() });
+      } catch {
+        groupMeta = cached?.data || null; // fall back to stale cache or JID without stalling
+      }
     }
-  } catch {
-    /* fall back to JID */
+    chatName = groupMeta?.subject || remoteJid;
   }
 
-  // WhatsApp has been rolling out "LID" (Linked ID) identifiers — an
-  // opaque internal number, NOT a phone number — used in place of a real
-  // phone-number JID for some contacts, including in @mentions. This is a
-  // known, still-evolving, only-partially-solved part of the WhatsApp/
-  // Baileys protocol as of 2026 (see WhiskeySockets/Baileys #2414, #1505).
-  // The group's own participant list is the most reliable source
-  // currently available for resolving one: Baileys sometimes pairs a
-  // participant's `lid` with their real `phoneNumber` there (though not
-  // always — it depends on that person's Phone Number Privacy setting).
+  // WhatsApp uses "LID" (Linked ID) identifiers in place of phone-number
+  // JIDs for many contacts and @mentions. Baileys 7.x provides alt JIDs
+  // (remoteJidAlt / participantAlt), group participant phoneNumber fields,
+  // and signalRepository.lidMapping.getPNForLID().
   const lidPhoneMap = new Map();
   for (const p of groupMeta?.participants || []) {
     if (p.lid && p.phoneNumber) {
@@ -341,55 +556,98 @@ async function handleMessage(accountId, sock, msg) {
     }
   }
 
-  async function resolveMentionPhone(jid) {
-    if (!jid.endsWith("@lid")) return phoneFromJid(jid);
+  async function resolveMentionPhone(jid, altJid = null) {
+    if (altJid && !isLidUser(altJid)) {
+      const altPhone = phoneFromJid(altJid);
+      if (altPhone) return altPhone;
+    }
+    if (!jid) return null;
+    if (!isLidUser(jid)) return phoneFromJid(jid);
+
     const nJid = normalizeJid(jid);
     if (lidPhoneMap.has(nJid)) return lidPhoneMap.get(nJid);
 
-    // Fallback for when the group's own metadata didn't have this
-    // person's phone/LID pairing (see the comment above — this happens,
-    // and depends on the other person's own WhatsApp privacy settings).
-    // As a best-effort second attempt, ask WhatsApp directly about each
-    // known staff member's phone number and see if the LID it reports
-    // back matches this mention. This is still bounded by the exact same
-    // privacy-setting dependency as the approach above — it may resolve
-    // some cases the group-metadata check misses, but there's no
-    // guarantee, and it hasn't been verified against a live WhatsApp
-    // connection (no such connection is available in development). Any
-    // failure here is swallowed — an unresolved mention is left exactly
-    // as before this fallback existed, never guessed at.
+    const cachedLid = acc?.lidResolutionCache?.get(nJid);
+    if (cachedLid) {
+      if (cachedLid.phone) return cachedLid.phone;
+      if (Date.now() - cachedLid.checkedAt < (acc?.lidMissTtlMs || 15 * 60 * 1000)) {
+        return jid;
+      }
+    }
+
     try {
-      for (const s of getStaff()) {
-        const digits = String(s.phone || "").replace(/[^\d]/g, "");
-        if (!digits) continue;
-        const [result] = (await sock.onWhatsApp(digits)) || [];
-        const resultLid = result?.lid ? normalizeJid(result.lid) : null;
-        if (resultLid && resultLid === jid) return digits;
+      const mappedPn = await sock.signalRepository?.lidMapping?.getPNForLID?.(jid);
+      if (mappedPn) {
+        const mappedPhone = phoneFromJid(mappedPn);
+        if (mappedPhone) {
+          acc?.lidResolutionCache?.set(nJid, { phone: mappedPhone, checkedAt: Date.now() });
+          return mappedPhone;
+        }
       }
     } catch {
-      /* best-effort only — fall through to unresolved, same as before */
+      /* ignore */
     }
-    // DEBUG: Return the raw JID instead of null, so we can see exactly what
-    // WhatsApp is sending us in the database if it can't be resolved!
+
+    // Batch-check all staff numbers in a single USync call (bounded to 4s)
+    // and cache the result so repeated messages don't stall the pipeline.
+    try {
+      const staffDigits = [...new Set(getStaff().map((s) => String(s.phone || "").replace(/[^\d]/g, "")).filter(Boolean))];
+      if (staffDigits.length) {
+        const results = await Promise.race([
+          sock.onWhatsApp(...staffDigits),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("onWhatsApp timeout")), 4000)),
+        ]);
+        for (const r of results || []) {
+          const resultLid = r?.lid ? normalizeJid(r.lid) : null;
+          const resultDigits = phoneFromJid(r?.jid);
+          if (resultLid && resultDigits) {
+            acc?.lidResolutionCache?.set(resultLid, { phone: resultDigits, checkedAt: Date.now() });
+          }
+          if (resultLid && resultLid === nJid && resultDigits) return resultDigits;
+        }
+      }
+    } catch {
+      /* best-effort only — fall through to unresolved */
+    }
+    acc?.lidResolutionCache?.set(nJid, { phone: null, checkedAt: Date.now() });
     return jid;
   }
 
-  const senderPhone = await resolveMentionPhone(senderJid);
+  const senderPhone = await resolveMentionPhone(senderJid, senderAltJid);
   // Prefer a curated name (staff, then client) over WhatsApp's own raw
   // display name where available — same principle already applied to
   // mentioned/assigned people, now also applied to whoever's actually
   // sending the message (mainly benefits "requested_by" downstream,
   // since that's usually inferred from who said what).
-  const sender = findStaffByPhone(senderPhone)?.name || findClientByPhone(senderPhone)?.name || msg.pushName || senderJid || "Unknown";
+  const sender =
+    findStaffByPhone(senderPhone)?.name ||
+    findClientByPhone(senderPhone)?.name ||
+    (isFromMe ? (sock.user?.name || "You") : msg.pushName) ||
+    senderJid ||
+    "Unknown";
 
   if (!isGroup && chatName === remoteJid) {
-    chatName = sender;
+    if (isSelfChat) {
+      chatName = `${sender} (You)`;
+    } else if (isFromMe) {
+      const peerPhone = await resolveMentionPhone(remoteJid, msg.key.remoteJidAlt);
+      chatName =
+        findStaffByPhone(peerPhone)?.name ||
+        findClientByPhone(peerPhone)?.name ||
+        getContactName(remoteJid) ||
+        (msg.key.remoteJidAlt ? getContactName(msg.key.remoteJidAlt) : null) ||
+        peerPhone ||
+        remoteJid;
+    } else {
+      chatName = sender;
+    }
   }
 
   // Build up a name cache as messages arrive, so a mentioned person can
   // later be shown by name instead of just a bare phone number, even if
   // they've never sent a message in THIS chat before.
-  if (msg.pushName && senderJid) rememberContactName(senderJid, msg.pushName);
+  if (!isFromMe && msg.pushName && senderJid) rememberContactName(senderJid, msg.pushName);
+  if (!isFromMe && msg.pushName && senderAltJid) rememberContactName(senderAltJid, msg.pushName);
 
   // WhatsApp's real @mentions store the literal message text as
   // "@<phone number>" (or "@<LID>") — there's no name in the text itself;
@@ -417,7 +675,6 @@ async function handleMessage(accountId, sock, msg) {
   }
 
   const displayText = messageText || (mediaType ? `[${mediaType}]` : "[unsupported message]");
-  const acc = accounts.get(accountId);
 
   console.log(`[${acc?.label || accountId}] [${chatName}] ${sender}: ${displayText}`);
 
@@ -434,9 +691,12 @@ async function handleMessage(accountId, sock, msg) {
   const settings = getSettings();
   const freeDetectionOn = settings.freeDetectionEnabled !== false;
   const customTagsMatched = freeDetectionOn && messageText ? detectCustomTags(messageText, settings.customTags) : [];
-  const keywordMentions = freeDetectionOn && messageText ? detectKeywordMention(messageText, settings.watchNames) : [];
-  const ownJid = normalizeJid(sock.user?.id || "");
-  const isRealMention = freeDetectionOn && !!ownJid && mentionedJids.includes(ownJid);
+  const checkMentions = !isFromMe || isSelfChat;
+  const keywordMentions = freeDetectionOn && checkMentions && messageText ? detectKeywordMention(messageText, settings.watchNames) : [];
+  const isRealMention =
+    freeDetectionOn &&
+    checkMentions &&
+    ((!!ownJid && mentionedJids.includes(ownJid)) || (!!ownLid && mentionedJids.includes(ownLid)));
   const isMentioned = isRealMention || keywordMentions.length > 0;
   let mentionType = null;
   if (isRealMention && keywordMentions.length) mentionType = "both";

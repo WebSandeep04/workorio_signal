@@ -1,8 +1,8 @@
 import express from "express";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import session from "express-session";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -117,36 +117,16 @@ app.use(
   })
 );
 
-// Backup rate limiting on login specifically, independent of whatever
-// Cloudflare (or any other front-end) does — so this protection doesn't
-// depend on a particular hosting/CDN plan tier. 8 attempts per 15 minutes
-// per IP is enough headroom for a genuine typo or two, tight enough to
-// meaningfully slow down password guessing.
+// Login brute-force protection only — general /api/ rate limiting is
+// deliberately omitted so dashboard polling and message/task reads are never
+// throttled with 429 errors.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 8,
+  limit: 8,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many login attempts. Try again in a few minutes." },
 });
-
-// A separate, much more generous limit across every API route generally
-// — not aimed at a real login attacker (that's the stricter limiter
-// above), but a safety net against a stuck browser tab hammering the
-// API in a loop, a runaway script, or a compromised session being
-// abused, none of which a true DDoS-scale defense (that's Cloudflare's
-// job, sitting in front of this) is designed to catch. 300 requests/min
-// per IP is far above what normal polling-based usage ever needs — the
-// dashboard's own background refresh is roughly 1 request every 3
-// seconds per open tab.
-const apiLimiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: "Too many requests. Slow down and try again shortly." },
-});
-app.use("/api/", apiLimiter);
 
 // -------- Public routes (no login required) --------
 app.get("/login.html", (req, res) => {
@@ -786,7 +766,7 @@ app.get("/api/backup", (req, res) => {
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="workorio-signal-backup-${timestamp}.zip"`);
 
-  const archive = archiver("zip", { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
   archive.on("error", (err) => {
     console.error("Backup archive error:", err.message);
     if (!res.headersSent) res.status(500).end();

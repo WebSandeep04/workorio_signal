@@ -1,14 +1,18 @@
 import mysql from 'mysql2/promise';
 
-import { logIntegrationEvent } from './integrationLogs.js';
+// Disabled automatically on fatal auth/connection errors in local dev so
+// missing local MySQL credentials don't spam errors on every WhatsApp message.
+let mysqlDisabledReason = process.env.MYSQL_ENABLED === 'false' ? 'disabled via MYSQL_ENABLED=false' : null;
+let loggedDisableNotice = false;
 
-// Update these with your actual local MySQL credentials if they are different
+const hasCustomUser = process.env.MYSQL_USER !== undefined;
+
 const pool = mysql.createPool({
-  // --- PRODUCTION CREDENTIALS ---
-  host: '127.0.0.1',
-  user: 'u903653304_triserv',
-  password: 'UXKeERGuh3+',
-  database: 'u903653304_triserv',
+  // --- PRODUCTION CREDENTIALS (override via MYSQL_* env vars locally) ---
+  host: process.env.MYSQL_HOST ?? '127.0.0.1',
+  user: process.env.MYSQL_USER ?? 'u903653304_triserv',
+  password: process.env.MYSQL_PASSWORD ?? (hasCustomUser ? '' : 'UXKeERGuh3+'),
+  database: process.env.MYSQL_DATABASE ?? 'u903653304_triserv',
 
   waitForConnections: true,
   connectionLimit: 10,
@@ -16,6 +20,14 @@ const pool = mysql.createPool({
 });
 
 export async function saveMessageToMySQL(msgData) {
+  if (mysqlDisabledReason) {
+    if (!loggedDisableNotice) {
+      loggedDisableNotice = true;
+      console.warn(`[MySQL] Skipping MySQL sync (${mysqlDisabledReason}). Local JSON message/task storage continues normally.`);
+    }
+    return null;
+  }
+
   try {
     const { sender, sender_phone, chat, text, timestamp } = msgData;
 
@@ -35,20 +47,16 @@ export async function saveMessageToMySQL(msgData) {
       timestamp || ''
     ]);
 
-    // console.log(`[MySQL] Successfully saved message from ${sender} to database.`);
     return result;
   } catch (error) {
-    console.error('[MySQL Error] Failed to save message to database.');
-    console.error('Reason / Error Message:', error.message);
-    console.error('Error Code:', error.code);
-    console.error('Full Error Details:', error);
-
-    // Log to settings so it shows up in the UI
-    // logIntegrationEvent({
-    //   type: 'api',
-    //   event: 'mysql_save_message',
-    //   status: 'failed',
-    //   detail: error.message + (error.code ? ' (' + error.code + ')' : '')
-    // });
+    if (error.code === 'ER_ACCESS_DENIED_ERROR' || error.code === 'ER_DBACCESS_DENIED_ERROR' || error.code === 'ECONNREFUSED') {
+      mysqlDisabledReason = `${error.code}: ${error.message}`;
+      if (!loggedDisableNotice) {
+        loggedDisableNotice = true;
+        console.warn(`[MySQL] Disabled MySQL sync for this run (${mysqlDisabledReason}). Local JSON message/task storage continues normally.`);
+      }
+      return null;
+    }
+    console.error('[MySQL Error] Failed to save message to database:', error.code || '', error.message);
   }
 }

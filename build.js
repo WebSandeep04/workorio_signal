@@ -1,10 +1,10 @@
 import fs from 'fs';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import { BUILD_NUMBER } from './version.js';
 
 const outputFileName = `workorio-signal-build-${BUILD_NUMBER}.zip`;
 const output = fs.createWriteStream(outputFileName);
-const archive = archiver('zip', {
+const archive = new ZipArchive({
   zlib: { level: 9 } // Sets the compression level
 });
 

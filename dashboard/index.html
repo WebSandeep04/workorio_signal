@@ -341,6 +341,9 @@ let currentChat = null;
 let mobileChatDetailOpen = false; // mobile only: true = viewing a chat's messages full-screen, false = viewing the chat list
 let pendingAccountId = null; // account currently being linked (modal open for this id)
 let pendingSince = null; // timestamp of when linking started, to detect a stuck QR request
+let pendingQrSeen = false; // true once a QR has been shown for this linking attempt
+let pendingPairingSince = null; // timestamp of when post-scan pairing started
+let pendingFastPollTimer = null;
 let currentView = "chats"; // "chats" | "tasks" | "mentions" | "tags" | "analytics" | "settings"
 let taskFilter = "open"; // "open" | "possible" | "mention" | "tag" | "done" | "dismissed" | "all"
 let lastCounts = { openTasks: 0, dueToday: 0, dueTomorrow: 0, possible: 0, mentions: 0, tags: 0, aiTouched: 0 }; // most recent /api/counts result, used to label the filter buttons
@@ -420,13 +423,19 @@ function render() {
     const acc = accountsData.find((a) => a.id === pendingAccountId);
     if (acc) {
       if (acc.status === "connected") {
+        stopPendingFastPoll();
         pendingAccountId = null;
         pendingSince = null;
+        pendingQrSeen = false;
+        pendingPairingSince = null;
         activeAccountId = acc.id;
         closeModalIfOpen();
       } else {
         renderQrModal(acc);
       }
+    } else if (pendingSince && Date.now() - pendingSince > 5000) {
+      // Account vanished (e.g. server restarted or timed out) — close stale modal
+      closeModalIfOpen(false);
     }
   }
 }
@@ -634,7 +643,25 @@ function shortLabel(label) {
 }
 
 function statusLabel(status) {
-  return { connecting: "Connecting…", qr: "Waiting for scan…", connected: "● Connected", disconnected: "Reconnecting…", logged_out: "Logged out" }[status] || status;
+  return { connecting: "Connecting…", qr: "Waiting for scan…", pairing: "Finishing pairing…", connected: "● Connected", disconnected: "Reconnecting…", logged_out: "Logged out" }[status] || status;
+}
+
+function startPendingFastPoll() {
+  stopPendingFastPoll();
+  pendingFastPollTimer = setInterval(() => {
+    if (!pendingAccountId) {
+      stopPendingFastPoll();
+      return;
+    }
+    pollAccounts();
+  }, 1000);
+}
+
+function stopPendingFastPoll() {
+  if (pendingFastPollTimer) {
+    clearInterval(pendingFastPollTimer);
+    pendingFastPollTimer = null;
+  }
 }
 
 async function addNumber() {
@@ -642,14 +669,18 @@ async function addNumber() {
     const { id } = await fetchJSON("/api/accounts", { method: "POST" });
     pendingAccountId = id;
     pendingSince = Date.now();
+    pendingQrSeen = false;
+    pendingPairingSince = null;
     activeAccountId = id;
     renderQrModal({ id, status: "connecting", qr: null, label: "New number" });
+    startPendingFastPoll();
   } catch (err) {
     alert("Couldn't start linking: " + err.message);
   }
 }
 
 const QR_TIMEOUT_MS = 25000; // if no QR shows up by then, something's actually wrong — don't spin forever
+const PAIRING_TIMEOUT_MS = 45000; // post-scan handshake timeout before offering retry
 
 function renderQrModal(acc) {
   let overlay = document.getElementById("qrModalOverlay");
@@ -664,12 +695,48 @@ function renderQrModal(acc) {
   let html;
 
   if (acc.status === "qr" && acc.qr) {
+    pendingQrSeen = true;
+    pendingPairingSince = null;
     html = `
       <div class="modal">
         <h2>📱 Link a number</h2>
         <p>Open WhatsApp on the phone you want to connect → Settings → Linked Devices → Link a Device, then scan this code.</p>
         <img src="${acc.qr}" alt="QR code" />
         <div class="status-pill">Waiting for scan…</div>
+        <div><button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button></div>
+      </div>`;
+  } else if (acc.status === "pairing" || (pendingQrSeen && (acc.status === "connecting" || acc.status === "disconnected"))) {
+    if (!pendingPairingSince) pendingPairingSince = Date.now();
+    const pairingElapsed = Date.now() - pendingPairingSince;
+    if (pairingElapsed > PAIRING_TIMEOUT_MS) {
+      html = `
+        <div class="modal">
+          <h2>⚠️ Still waiting on WhatsApp</h2>
+          <p>The QR scan was received, but WhatsApp hasn't finished opening the session yet. Check the server terminal for any error, or try linking again.</p>
+          <div style="display:flex; gap:10px; justify-content:center; margin-top:16px;">
+            <button class="small-btn" onclick="retryAddNumber()">Try again</button>
+            <button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button>
+          </div>
+        </div>`;
+    } else {
+      html = `
+        <div class="modal">
+          <div class="spinner"></div>
+          <h2>Completing WhatsApp connection…</h2>
+          <p>QR code scanned — finishing login with WhatsApp. Keep your phone connected for a moment.</p>
+          <div class="status-pill">${escapeHtml(statusLabel(acc.status))}</div>
+          <div><button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button></div>
+        </div>`;
+    }
+  } else if (acc.status === "logged_out") {
+    pendingQrSeen = false;
+    pendingPairingSince = null;
+    pendingSince = Date.now();
+    html = `
+      <div class="modal">
+        <div class="spinner"></div>
+        <h2>Refreshing QR code…</h2>
+        <p>The previous link attempt expired — generating a fresh QR code.</p>
         <div><button class="close-btn" onclick="closeModalIfOpen(true)">Cancel</button></div>
       </div>`;
   } else if (elapsed > QR_TIMEOUT_MS) {
@@ -709,16 +776,24 @@ async function retryAddNumber() {
 }
 
 function closeModalIfOpen(cancelled) {
+  stopPendingFastPoll();
   const overlay = document.getElementById("qrModalOverlay");
   if (overlay) overlay.remove();
   if (cancelled) {
     const idToRemove = pendingAccountId;
     pendingAccountId = null;
     pendingSince = null;
+    pendingQrSeen = false;
+    pendingPairingSince = null;
     if (idToRemove) {
       fetch(`/api/accounts/${idToRemove}`, { method: "DELETE" }).catch(() => {});
     }
     activeAccountId = null;
+  } else if (!cancelled && pendingAccountId && !accountsData.some((a) => a.id === pendingAccountId)) {
+    pendingAccountId = null;
+    pendingSince = null;
+    pendingQrSeen = false;
+    pendingPairingSince = null;
   }
 }
 
