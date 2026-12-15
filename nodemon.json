@@ -1,0 +1,14 @@
+{
+  "watch": [
+    "*.js",
+    "dashboard"
+  ],
+  "ext": "js,mjs,html,css",
+  "ignore": [
+    "auth_info/**",
+    "node_modules/**",
+    ".git/**",
+    "*.json",
+    "*.txt"
+  ]
+}

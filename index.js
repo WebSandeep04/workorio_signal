@@ -1,8 +1,8 @@
 import express from "express";
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import session from "express-session";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
@@ -124,7 +124,7 @@ app.use(
 // meaningfully slow down password guessing.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 8,
+  limit: 8,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many login attempts. Try again in a few minutes." },
@@ -141,7 +141,7 @@ const loginLimiter = rateLimit({
 // seconds per open tab.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 300,
+  limit: 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Slow down and try again shortly." },
@@ -786,7 +786,7 @@ app.get("/api/backup", (req, res) => {
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="workorio-signal-backup-${timestamp}.zip"`);
 
-  const archive = archiver("zip", { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
   archive.on("error", (err) => {
     console.error("Backup archive error:", err.message);
     if (!res.headersSent) res.status(500).end();

@@ -1,4 +1,5 @@
 // Free, local, rule-based — no AI, no API calls.
+import { getContentType, normalizeMessageContent } from "@whiskeysockets/baileys";
 
 export function detectCustomTags(text, customTags) {
   if (!text || !customTags?.length) return [];
@@ -28,12 +29,16 @@ export function normalizeJid(jid) {
 // under a few different message types depending on whether the mention was
 // in plain text, a caption, etc.
 export function extractMentionedJids(messageContent) {
-  const m = messageContent || {};
+  const unwrapped = messageContent?.deviceSentMessage?.message || messageContent;
+  const normalized = normalizeMessageContent(unwrapped);
+  if (!normalized) return [];
+  const type = getContentType(normalized);
   const contextInfo =
-    m.extendedTextMessage?.contextInfo ||
-    m.imageMessage?.contextInfo ||
-    m.videoMessage?.contextInfo ||
-    m.documentMessage?.contextInfo ||
+    (type ? normalized[type]?.contextInfo : null) ||
+    normalized.extendedTextMessage?.contextInfo ||
+    normalized.imageMessage?.contextInfo ||
+    normalized.videoMessage?.contextInfo ||
+    normalized.documentMessage?.contextInfo ||
     null;
   return contextInfo?.mentionedJid || [];
 }
