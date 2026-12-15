@@ -166,9 +166,8 @@ async function resolveWhatsAppVersion() {
   if (cachedWaVersion && Date.now() - cachedWaVersionAt < VERSION_CACHE_TTL_MS) {
     return cachedWaVersion;
   }
-  const signal = AbortSignal.timeout(5000);
   try {
-    const waWeb = await fetchLatestWaWebVersion({ signal });
+    const waWeb = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) });
     if (waWeb?.version && waWeb.isLatest) {
       cachedWaVersion = waWeb.version;
       cachedWaVersionAt = Date.now();
@@ -177,10 +176,17 @@ async function resolveWhatsAppVersion() {
   } catch {
     /* fall through to Baileys version lookup */
   }
-  const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
-  cachedWaVersion = latest.version;
-  cachedWaVersionAt = Date.now();
-  return latest.version;
+  try {
+    const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(5000) });
+    if (latest?.version) {
+      cachedWaVersion = latest.version;
+      cachedWaVersionAt = Date.now();
+      return latest.version;
+    }
+  } catch {
+    /* fall back to cached or undefined (Baileys default) */
+  }
+  return cachedWaVersion || undefined;
 }
 
 async function startAccountSocket(id, opts = {}) {
@@ -248,8 +254,7 @@ async function startAccountSocket(id, opts = {}) {
     return undefined;
   }
 
-  const sock = makeWASocket({
-    version,
+  const sockConfig = {
     browser: Browsers.macOS("Chrome"),
     auth: {
       creds: state.creds,
@@ -271,7 +276,10 @@ async function startAccountSocket(id, opts = {}) {
       if (!key?.remoteJid || !key?.id) return undefined;
       return recentMessages.get(`${key.remoteJid}:${key.id}`);
     },
-  });
+  };
+  if (version) sockConfig.version = version;
+
+  const sock = makeWASocket(sockConfig);
   accEntry.sock = sock;
   accEntry.groupMetadataCache = groupMetadataCache;
   accEntry.lidResolutionCache = lidResolutionCache;
@@ -336,19 +344,26 @@ async function startAccountSocket(id, opts = {}) {
         }, 2000);
       } else {
         // Reconnect quickly on WhatsApp's expected post-QR 515 restartRequired,
-        // and with 3s backoff on unexpected disconnects.
+        // and with 3s backoff on unexpected disconnects. Retry automatically if
+        // a transient error happens before the new socket connects.
         acc.status = isRestartRequired && acc.pairing ? "pairing" : "disconnected";
         const delayMs = isRestartRequired ? 400 : 3000;
-        acc.reconnectTimer = setTimeout(() => {
-          if (!accounts.has(id)) return;
-          startAccountSocket(id, {
-            label: acc.label,
-            labelIsCustom: acc.labelIsCustom,
-            phoneNumber: acc.phoneNumber,
-            confirmed: acc.confirmed,
-            pairing: acc.pairing,
-          }).catch((err) => console.error(`[${id}] Reconnect failed:`, err));
-        }, delayMs);
+        const scheduleReconnect = (waitMs) => {
+          acc.reconnectTimer = setTimeout(() => {
+            if (!accounts.has(id)) return;
+            startAccountSocket(id, {
+              label: acc.label,
+              labelIsCustom: acc.labelIsCustom,
+              phoneNumber: acc.phoneNumber,
+              confirmed: acc.confirmed,
+              pairing: acc.pairing,
+            }).catch((err) => {
+              console.error(`[${id}] Reconnect failed, retrying in 5s:`, err.message);
+              if (accounts.has(id)) scheduleReconnect(5000);
+            });
+          }, waitMs);
+        };
+        scheduleReconnect(delayMs);
       }
     } else if (connection === "open") {
       if (acc.abandonTimer) {
@@ -391,7 +406,6 @@ async function startAccountSocket(id, opts = {}) {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify" && type !== "append") return;
-    const nowSeconds = Math.floor(Date.now() / 1000);
     // Group by chat so messages within the same chat preserve order, while
     // different chats don't wait behind a slow groupMetadata/USync call.
     const byChat = new Map();
@@ -404,10 +418,6 @@ async function startAccountSocket(id, opts = {}) {
           const oldest = seenMessageIds.values().next().value;
           seenMessageIds.delete(oldest);
         }
-      }
-      if (type === "append") {
-        const ts = msg?.messageTimestamp ? Number(msg.messageTimestamp) : nowSeconds;
-        if (nowSeconds - ts > 24 * 3600) continue;
       }
       const chatKey = msg?.key?.remoteJid || "__unknown__";
       if (!byChat.has(chatKey)) byChat.set(chatKey, []);
@@ -468,6 +478,10 @@ function extractText(msg) {
   if (m.stickerMessage) return { text: "", mediaType: "sticker", skip: false };
   if (m.pollCreationMessage?.name) return { text: m.pollCreationMessage.name, mediaType: "poll", skip: false };
   if (m.pollCreationMessageV3?.name) return { text: m.pollCreationMessageV3.name, mediaType: "poll", skip: false };
+  if (m.buttonsResponseMessage?.selectedDisplayText) return { text: m.buttonsResponseMessage.selectedDisplayText, mediaType: null, skip: false };
+  if (m.listResponseMessage?.title) return { text: m.listResponseMessage.title, mediaType: null, skip: false };
+  if (m.templateButtonReplyMessage?.selectedDisplayText) return { text: m.templateButtonReplyMessage.selectedDisplayText, mediaType: null, skip: false };
+  if (m.interactiveMessage?.body?.text) return { text: m.interactiveMessage.body.text, mediaType: null, skip: false };
   if (m.contactMessage?.displayName) return { text: m.contactMessage.displayName, mediaType: "contact", skip: false };
   if (m.locationMessage) return { text: m.locationMessage.name || m.locationMessage.address || "", mediaType: "location", skip: false };
 
